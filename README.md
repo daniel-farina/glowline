@@ -6,7 +6,7 @@ A one pixel status light along the top edge of your Mac's screen, plus small pil
 
 Agents working, something waiting for you, a build that broke, your step count for the day: you see it at a glance, without a window and without a notification.
 
-Glowline draws in its own click-through layer above the menu bar. It moves nothing, takes no focus, and is invisible when nothing is happening. The picture above is rendered from sample data.
+Glowline draws in its own click-through layer above the menu bar. It moves nothing, takes no focus, and is invisible when nothing is happening. Only the pills themselves take clicks: click one to open it, right click to hide, mute or move it. The picture above is rendered from sample data.
 
 ## What it does
 
@@ -146,7 +146,10 @@ Settings, **Pills** lists every pill the bar knows, grouped by zone. Each has a 
 glowline pills list
 glowline pills disable health/energy
 glowline pills move stats/queue --zone left --position 1
+glowline pills show --all
 ```
+
+On the bar itself, click a pill to open it (its `open` link, or Settings with that pill marked), hover for the full text and when it last changed, and right click to hide it, hide its whole source, mute it for an hour, move it to another zone or pin it to the full, compact or icon form. An app can add up to four choices of its own to that menu with `actions`. Everything done there is saved with your rules and can be undone in Settings, Pills, or all at once with `glowline pills show --all`. "Pills are clickable" in Settings, Appearance turns clicking off. See [docs/protocol.md](docs/protocol.md#clicking-a-pill).
 
 Every pill and strip effect passes through your rules before it is drawn. A rule matches on source, kind, text, or the value of a measured pill (below, above, percent of goal, behind for the time of day, only after a certain time) and then shows, mutes, restyles or escalates: another color, an icon in front, a mark such as a check or a warning sign at the end, new text, or a strip effect for a few seconds.
 
@@ -199,7 +202,7 @@ The full guide is in [companion/README.md](companion/README.md) and [docs/health
 
 - **Menu widths are estimated without Accessibility.** An unusual app with many menus can still reach under a pill until you turn on the Accessibility option in Settings, Layout.
 - **Not yet verified on notched displays, several displays and full screen spaces.** The placement engine is unit tested for them, but they have not been checked on real hardware.
-- **Clicking does nothing yet.** The layer is click-through. `open` on a pill is stored and reported, and reserved for click to open.
+- **Clicking is new.** Pills are clickable through small windows of their own; the strip and empty areas stay click-through. It has been checked by hand on one display only.
 - **No AirPods battery, no now playing.** Apple offers no public way to read either.
 - **Keyboard, mouse and trackpad batteries** come from a system value Apple does not document, so a later macOS can break them.
 - **The phone's battery is only as fresh as the last sync.** iOS does not wake an app when the charge changes.
