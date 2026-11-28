@@ -940,9 +940,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
         add("Settings...", #selector(openSettings), key: ",")
         add("Run demo", #selector(runDemo))
+        add("Install Command Line Tool...", #selector(installTool))
         m.addItem(.separator())
         add("Quit Glowline", #selector(quit))
     }
+
+    @objc func installTool() { CommandLineTool.ask() }
 
     func setReduced(_ on: Bool) {
         settings.reducedMotion = on
