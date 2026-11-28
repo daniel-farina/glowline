@@ -89,7 +89,7 @@ Health cannot be written from a Mac, so the Mac leaves a request and the iPhone 
 - The iPhone app, with "Log water from the Mac" switched on under What to share, takes the waiting entries at the start of every sync: when the app opens, when Health wakes it, when the Sync Glowline action runs, and when a silent push for that record arrives. It saves each as a dietary water sample at the entry's own time, marks the entry done, and syncs the totals.
 - Each sample carries the entry's id as its sync identifier, and the app looks for that id before saving, so an entry is never written twice.
 - The switch asks iOS for permission to write water. Nothing else is ever written to Health.
-- The silent push needs the push entitlement, which `project.yml` adds. iOS decides when to deliver it and may hold it back on low battery. Health is also unreadable and unwritable while the phone is locked, so an entry that arrives then is written at the next sync after unlocking.
+- The silent push needs the push entitlement, which `project.yml` adds. If Xcode cannot add that capability to your signing profile (for example when no Apple account is signed in to Xcode), `scripts/install-device.sh` says so and builds without it; entries are then written when the app next runs. Sign in under Xcode, Settings, Accounts and run the script again to get the push. `NO_PUSH=1` skips the push on purpose. iOS decides when to deliver it and may hold it back on low battery. Health is also unreadable and unwritable while the phone is locked, so an entry that arrives then is written at the next sync after unlocking.
 - The app can also log directly: buttons on its main screen, and a "Log Water" action for Shortcuts.
 
 ## Limits
