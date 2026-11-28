@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pills draw SF Symbols in place of emoji: sharp at the screen's pixel density, matched to the pill text, tinted by kind, with a curated symbol for every built in value and state. Emoji and short text still work.
+- Icon set (Symbols, Emoji, None) in Settings, Appearance, a per pill icon in Settings, Pills, and `glowline icons`.
+- The example rules use symbol marks; untouched example rules are moved over, edited ones are left alone.
 - Water can be logged from the bar: `glowline water 250`, a click on the water pill, or its right click menu. The bar shows it at once, and the iPhone app writes it to Apple Health when it next wakes. The iPhone app also logs water directly and adds a Log Water action to Shortcuts.
 - A daily water goal (2000 ml) with two example rules.
 - A change made to the rules file from the command line is no longer lost when the app saves its own change a moment later.

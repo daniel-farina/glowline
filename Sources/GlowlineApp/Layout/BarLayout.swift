@@ -83,7 +83,7 @@ extension Bar {
         func layer(_ p: Pill, _ form: PillForm) -> CALayer {
             let k = p.key + "\u{1f}" + form.rawValue
             if let l = cache[k] { return l }
-            let l = pill(p.shown(as: form), h, reduced: reduced)
+            let l = pill(p, h, reduced: reduced, form: form)
             cache[k] = l
             return l
         }
@@ -99,19 +99,20 @@ extension Bar {
         }
         let top = H - bar + (bar - h) / 2
         let rev = LooksStore.shared.revision
+        let icons = Bar.iconSet()
         var keep: Set<String> = []
         var areas: [(pill: Pill, frame: NSRect)] = []
         var fresh = 0
         for item in drawn {
             let p = item.pill
             let y = item.row == 0 ? top : H - bar - h - 4
-            let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(p.shown(as: item.form).text)"
+            let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(icons.rawValue)|\(p.display(as: item.form, icons: icons).signature)"
             let old = shown[p.key]
             let l = old?.sig == sig ? old!.layer : layer(p, item.form)
             if old != nil && old?.sig != sig { old?.layer.removeFromSuperlayer() }
             shown[p.key] = (sig, l)
             keep.insert(p.key)
-            let at = CGPoint(x: item.x, y: y)
+            let at = CGPoint(x: (item.x * scale).rounded() / scale, y: (y * scale).rounded() / scale)
             areas.append((p, NSRect(x: at.x, y: at.y, width: l.bounds.width, height: h)))
             if old?.sig == sig {
                 l.position = at

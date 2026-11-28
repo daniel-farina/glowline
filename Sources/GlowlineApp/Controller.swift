@@ -84,6 +84,7 @@ struct PillRow: Identifiable, Equatable {
     let zone: Zone
     let enabled: Bool
     let live: Bool
+    var icon: String?
     var key: String { Pill.key(source, id) }
     var title: String { source + " / " + id }
 }
@@ -303,7 +304,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (key, e) in entries {
             let prefs = engine.set.pref(e.source, e.id)
             let zone = prefs?.zone ?? engine.set.sources[e.source]?.zone ?? e.sent
-            let row = PillRow(source: e.source, id: e.id, label: e.label, zone: zone, enabled: prefs?.enabled ?? true, live: e.live)
+            let row = PillRow(source: e.source, id: e.id, label: e.label, zone: zone, enabled: prefs?.enabled ?? true, live: e.live, icon: prefs?.icon)
             out.append((Zone.allCases.firstIndex(of: zone) ?? 0, slots[key] ?? Int.max, e.seq, row))
         }
         return out.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map(\.3)
@@ -458,6 +459,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case let .number(n): settings.d.set(n, forKey: key)
         case let .list(l): settings.d.set(l, forKey: key)
         case .none: settings.d.removeObject(forKey: key)
+        }
+        if key == Control.Key.iconSet.rawValue {
+            IconPrefs.reload(settings.d)
+            syncModel()
+            render()
+            return
         }
         if key == WeatherSource.cityKey, value != .none {
             settings.d.removeObject(forKey: WeatherSource.latitudeKey)

@@ -26,7 +26,7 @@ public enum Control: Equatable, Sendable {
     public static let maxMinutes = 24.0 * 60
 
     public enum Key: String, CaseIterable, Sendable {
-        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, waterGlass
+        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, waterGlass, iconSet
     }
 
     public static func parse(_ line: String) throws -> Control? {
@@ -95,6 +95,11 @@ public enum Control: Equatable, Sendable {
                 guard let s = v as? String else { throw ParseError("weatherCity must be text") }
                 let city = String(s.trimmingCharacters(in: .whitespaces).prefix(80))
                 return .config(key: name, value: city.isEmpty ? .none : .text(city))
+            case .iconSet:
+                guard let s = v as? String, IconSet(rawValue: s) != nil else {
+                    throw ParseError("iconSet must be one of: \(IconSet.allCases.map(\.rawValue).joined(separator: ", "))")
+                }
+                return .config(key: name, value: .text(s))
             case .waterGlass:
                 let n = try number(v, name)
                 guard n >= WaterAmount.minGlass, n <= WaterAmount.maxGlass else {
