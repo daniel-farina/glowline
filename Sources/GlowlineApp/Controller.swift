@@ -2,7 +2,10 @@ import AppKit
 import GlowlineCore
 
 final class Settings {
-    let d = Bundle.main.bundleIdentifier == "com.glowline.app" ? UserDefaults.standard : (UserDefaults(suiteName: "com.glowline.app") ?? .standard)
+    let d: UserDefaults = {
+        if let suite = ProcessInfo.processInfo.environment["GLOWLINE_DEFAULTS"], !suite.isEmpty, let d = UserDefaults(suiteName: suite) { return d }
+        return Bundle.main.bundleIdentifier == "com.glowline.app" ? UserDefaults.standard : (UserDefaults(suiteName: "com.glowline.app") ?? .standard)
+    }()
 
     init() {
         d.register(defaults: ["thickness": 1, "sittingEnabled": true, "followSystemMotion": true, "sitMinutes": 60, "breakMinutes": 5])
@@ -28,6 +31,14 @@ final class Settings {
         get { d.bool(forKey: "sittingEnabled") }
         set { d.set(newValue, forKey: "sittingEnabled") }
     }
+    var calendarEnabled: Bool {
+        get { d.bool(forKey: "calendarEnabled") }
+        set { d.set(newValue, forKey: "calendarEnabled") }
+    }
+    var knownSources: [String] {
+        get { d.stringArray(forKey: "knownSources") ?? [] }
+        set { d.set(newValue, forKey: "knownSources") }
+    }
     var sitSeconds: Double {
         if let s = ProcessInfo.processInfo.environment["GLOWLINE_SIT_SECONDS"].flatMap(Double.init), s > 0 { return s }
         return max(1, d.double(forKey: "sitMinutes")) * 60
@@ -39,14 +50,27 @@ final class Settings {
 }
 
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static let own = Engine.reserved
+    static let testSource = Engine.reserved + ".test"
+    static let builtIn = ["sitting", CalendarPill.source]
+
     let settings = Settings()
     let store = Store()
+    let model = SettingsModel()
+    let window = SettingsWindow()
+    var engine = Engine()
+    var log = SourceLog()
+    var rulesStamp: String?
+    var rulesError: String?
     var bars: [Bar] = []
     var server: Server?
     var item: NSStatusItem?
     var drawn: String?
     var tracker = SittingTracker(threshold: 3600, breakLength: 300)
+    var calendar: CalendarSource?
+    var calendarText: String?
     var demoRun = 0
+    var ticks = 0
     var signals: [DispatchSourceSignal] = []
 
     var reduced: Bool {
@@ -73,16 +97,21 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             signals.append(src)
         }
         tracker = SittingTracker(threshold: settings.sitSeconds, breakLength: settings.breakSeconds)
+        log = SourceLog(names: settings.knownSources)
+        model.controller = self
+        loadRules()
         build()
         menu()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.build() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.render() }
-        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            if self.store.expire(now: Date()) { self.render() }
-        }
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         let every = min(5, max(1, settings.sitSeconds / 10))
         Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in self?.sitting() }
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.calendarTick() }
+        if settings.calendarEnabled { setCalendar(true) }
+        if let tab = ProcessInfo.processInfo.environment["GLOWLINE_OPEN_SETTINGS"], !tab.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showSettings(tab: tab) }
+        }
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -96,35 +125,179 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
+    func tick() {
+        ticks += 1
+        var changed = store.expire(now: Date())
+        if ticks % 4 == 0 { loadRules() }
+        if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
+        if changed { render() }
+    }
+
     func render() {
         let snap = store.snapshot()
+        let effect = engine.effect(store.effects, now: Date())
+        let pills = engine.present(snap.pills)
         let r = reduced
         let paused = settings.paused
-        let key = "\(snap.effect.rawValue)|\(snap.burst)|\(r)|\(settings.thickness)"
+        let key = "\(effect.rawValue)|\(snap.burst)|\(r)|\(settings.thickness)"
         for b in bars {
             b.setHidden(paused)
-            if key != drawn { b.strip(snap.effect, reduced: r, extra: CGFloat(settings.thickness - 1)) }
-            b.pills(snap.pills, reduced: r)
+            if key != drawn { b.strip(effect, reduced: r, extra: CGFloat(settings.thickness - 1)) }
+            b.pills(pills, reduced: r)
         }
         drawn = key
+    }
+
+    func post(_ command: Command, note: Command? = nil) {
+        let now = Date()
+        let before = log.entries.count
+        log.note(note ?? command, now: now)
+        if log.entries.count != before { settings.knownSources = log.names }
+        engine.route(command).forEach { store.apply($0, now: now) }
+        if window.visible { syncModel() }
     }
 
     func handle(_ line: String) -> String? {
         do {
             let c = try Command.parse(line)
-            if c == .status {
-                var o = store.status()
-                o["paused"] = settings.paused
-                o["reducedMotion"] = reduced
-                o["thickness"] = settings.thickness
-                return encode(o)
-            }
-            store.apply(c, now: Date())
+            if c == .status { return encode(status()) }
+            post(c)
             render()
             return nil
         } catch {
             return encode(["ok": false, "error": "\(error)"])
         }
+    }
+
+    func status() -> [String: Any] {
+        var o = store.status()
+        if var sources = o["sources"] as? [String: [String: Any]], var cal = sources[CalendarPill.source] {
+            cal["pills"] = ((cal["pills"] as? [[String: Any]]) ?? []).map { p -> [String: Any] in
+                var p = p
+                p["text"] = "(hidden)"
+                return p
+            }
+            sources[CalendarPill.source] = cal
+            o["sources"] = sources
+        }
+        o["effect"] = engine.effect(store.effects, now: Date()).rawValue
+        o["paused"] = settings.paused
+        o["reducedMotion"] = reduced
+        o["thickness"] = settings.thickness
+        o["quietNow"] = engine.set.quietHours.active(at: Date())
+        o["rulesFile"] = Paths.rules
+        if let rulesError { o["rulesError"] = rulesError }
+        var known: [String: [String: Any]] = [:]
+        for row in rows() {
+            var k: [String: Any] = ["enabled": enabled(row.name), "builtIn": row.builtIn, "last": row.last]
+            if let z = engine.set.sources[row.name]?.zone { k["zone"] = z.rawValue }
+            if let at = row.at { k["at"] = Int(at.timeIntervalSince1970) }
+            known[row.name] = k
+        }
+        o["known"] = known
+        return o
+    }
+
+    func enabled(_ source: String) -> Bool {
+        switch source {
+        case "sitting": return settings.sittingEnabled
+        case CalendarPill.source: return settings.calendarEnabled
+        default: return engine.set.sources[source]?.enabled ?? true
+        }
+    }
+
+    func rows() -> [SourceRow] {
+        let names = Controller.builtIn + Set(log.names + Array(engine.set.sources.keys)).subtracting(Controller.builtIn).sorted()
+        return names.map { name in
+            let e = log.entries[name]
+            return SourceRow(name: name, builtIn: Controller.builtIn.contains(name), last: e?.last ?? "", at: e?.at)
+        }
+    }
+
+    func stamp() -> String {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: Paths.rules) else { return "none" }
+        return "\((a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\((a[.size] as? NSNumber)?.intValue ?? 0)"
+    }
+
+    func loadRules() {
+        let now = stamp()
+        if now == rulesStamp { return }
+        rulesStamp = now
+        guard let data = FileManager.default.contents(atPath: Paths.rules) else {
+            return saveRules(engine.set)
+        }
+        do {
+            engine = Engine(try RuleSet.parse(data))
+            rulesError = nil
+            store.apply(.unpill(source: Controller.own, id: "rules"), now: Date())
+        } catch {
+            rulesError = "\(error)"
+            store.apply(.pill(source: Controller.own, id: "rules", kind: .info, text: "RULES FILE ERROR", zone: .right, ttl: nil, open: nil), now: Date())
+        }
+        syncModel()
+        render()
+    }
+
+    func saveRules(_ set: RuleSet) {
+        let path = Paths.rules
+        let fm = FileManager.default
+        if !set.problems.isEmpty {
+            engine = Engine(set)
+            syncModel()
+            return render()
+        }
+        try? fm.createDirectory(atPath: Paths.home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if rulesError != nil {
+            let bad = path + ".bad"
+            try? fm.removeItem(atPath: bad)
+            try? fm.copyItem(atPath: path, toPath: bad)
+        }
+        engine = Engine(set)
+        do {
+            try set.json().write(to: URL(fileURLWithPath: path), options: [.atomic])
+            rulesError = nil
+            store.apply(.unpill(source: Controller.own, id: "rules"), now: Date())
+        } catch {
+            rulesError = "cannot write \(path)"
+        }
+        rulesStamp = stamp()
+        syncModel()
+        render()
+    }
+
+    func syncModel() {
+        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote())
+    }
+
+    func calendarNote() -> String {
+        guard settings.calendarEnabled else { return "Off. Shows your next event today with a countdown." }
+        switch CalendarSource.access {
+        case .allowed: return "Showing your next event today"
+        case .undecided: return "Waiting for you to allow calendar access"
+        case .denied: return "No access. Allow Glowline in System Settings, Privacy & Security, Calendars."
+        }
+    }
+
+    func test(_ rule: Rule, sample text: String) -> String {
+        var r = rule
+        r.enabled = true
+        let one = Engine(RuleSet(rules: [r]))
+        let body = text.trimmingCharacters(in: .whitespaces).isEmpty ? "Sample message" : text
+        let sample = Command.pill(source: r.source == "*" ? "sample" : r.source, id: "sample", kind: r.kind ?? .info, text: body, zone: .center, ttl: nil, open: nil)
+        let trial = Store()
+        let now = Date()
+        let routed = one.route(sample)
+        routed.forEach { trial.apply($0, now: now) }
+        store.apply(.clear(source: Controller.testSource), now: now)
+        for p in one.present(trial.snapshot().pills) {
+            let life = r.restyles ? r.setTtl.map { $0 == 0 ? 6 : min($0, 8) } ?? 6 : 6
+            store.apply(.pill(source: Controller.testSource, id: "sample", kind: p.kind, text: p.text, zone: p.zone, ttl: life, open: nil), now: now)
+        }
+        for case let .strip(_, effect, ttl) in routed {
+            store.apply(.strip(source: Controller.testSource, effect: effect, ttl: min(ttl ?? 6, 8)), now: now)
+        }
+        render()
+        return one.describe(r, sample: sample)
     }
 
     func sitting() {
@@ -137,11 +310,48 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
         let now = Date()
         if let sat = tracker.tick(idle: idle, now: now) {
-            store.apply(.strip(source: source, effect: .wave, ttl: nil), now: now)
-            store.apply(.pill(source: source, id: "move", kind: .needs, text: SittingTracker.label(sat), zone: .left, ttl: nil, open: nil), now: now)
+            post(.strip(source: source, effect: .wave, ttl: nil))
+            post(.pill(source: source, id: "move", kind: .needs, text: SittingTracker.label(sat), zone: .left, ttl: nil, open: nil))
         } else {
             store.apply(.clear(source: source), now: now)
         }
+        render()
+    }
+
+    func setCalendar(_ on: Bool) {
+        settings.calendarEnabled = on
+        calendarText = nil
+        if on {
+            if calendar == nil { calendar = CalendarSource { [weak self] in self?.calendarTick() } }
+            if CalendarSource.access == .undecided {
+                calendar?.request { [weak self] in
+                    self?.calendarTick()
+                    self?.syncModel()
+                }
+            }
+        } else {
+            calendar = nil
+        }
+        calendarTick()
+        syncModel()
+    }
+
+    func calendarTick() {
+        let source = CalendarPill.source
+        let now = Date()
+        guard settings.calendarEnabled, let calendar, let next = CalendarPill.next(calendar.events(now: now), now: now) else {
+            if calendarText != "" {
+                calendarText = ""
+                store.apply(.clear(source: source), now: now)
+                render()
+            }
+            return
+        }
+        let sig = next.text + "|" + next.kind.rawValue
+        if sig == calendarText { return }
+        calendarText = sig
+        post(.pill(source: source, id: CalendarPill.id, kind: next.kind, text: next.text, zone: .right, ttl: nil, open: nil),
+             note: .pill(source: source, id: CalendarPill.id, kind: next.kind, text: "next event", zone: .right, ttl: nil, open: nil))
         render()
     }
 
@@ -152,16 +362,26 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for step in Demo.steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
                 guard let self, self.demoRun == run else { return }
-                step.commands.forEach { self.store.apply($0, now: Date()) }
+                step.commands.forEach { self.post($0) }
                 self.render()
             }
             at += step.seconds
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
             guard let self, self.demoRun == run else { return }
-            Demo.end.forEach { self.store.apply($0, now: Date()) }
+            Demo.end.forEach { self.post($0) }
             self.render()
         }
+    }
+
+    func showSettings(tab: String? = nil) {
+        syncModel()
+        if let tab {
+            let parts = tab.split(separator: ":", maxSplits: 1).map(String.init)
+            model.tab = parts[0]
+            if parts.count == 2 { model.selected = parts[1] }
+        }
+        window.show(model)
     }
 
     func menu() {
@@ -181,8 +401,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
-        func add(_ title: String, _ action: Selector, on: Bool = false, tag: Int = 0) {
-            let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        func add(_ title: String, _ action: Selector, on: Bool = false, tag: Int = 0, key: String = "") {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.target = self
             i.state = on ? .on : .off
             i.tag = tag
@@ -196,9 +416,34 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Strip thickness 1", #selector(setThickness(_:)), on: settings.thickness == 1, tag: 1)
         add("Strip thickness 2", #selector(setThickness(_:)), on: settings.thickness == 2, tag: 2)
         m.addItem(.separator())
+        add("Settings...", #selector(openSettings), key: ",")
         add("Run demo", #selector(runDemo))
         m.addItem(.separator())
         add("Quit Glowline", #selector(quit))
+    }
+
+    func setReduced(_ on: Bool) {
+        settings.reducedMotion = on
+        syncModel()
+        render()
+    }
+
+    func setFollow(_ on: Bool) {
+        settings.followSystemMotion = on
+        syncModel()
+        render()
+    }
+
+    func setSitting(_ on: Bool) {
+        settings.sittingEnabled = on
+        syncModel()
+        sitting()
+    }
+
+    func setThickness(to value: Int) {
+        settings.thickness = value
+        syncModel()
+        render()
     }
 
     @objc func togglePause() {
@@ -206,25 +451,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
-    @objc func toggleReduced() {
-        settings.reducedMotion.toggle()
-        render()
-    }
+    @objc func toggleReduced() { setReduced(!settings.reducedMotion) }
 
-    @objc func toggleFollow() {
-        settings.followSystemMotion.toggle()
-        render()
-    }
+    @objc func toggleFollow() { setFollow(!settings.followSystemMotion) }
 
-    @objc func toggleSitting() {
-        settings.sittingEnabled.toggle()
-        sitting()
-    }
+    @objc func toggleSitting() { setSitting(!settings.sittingEnabled) }
 
-    @objc func setThickness(_ sender: NSMenuItem) {
-        settings.thickness = sender.tag
-        render()
-    }
+    @objc func setThickness(_ sender: NSMenuItem) { setThickness(to: sender.tag) }
+
+    @objc func openSettings() { showSettings() }
 
     @objc func runDemo() { demo() }
 
