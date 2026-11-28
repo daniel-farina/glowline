@@ -25,6 +25,7 @@ final class SettingsModel: ObservableObject {
     @Published var selected: String?
     @Published var focusPill: String?
     @Published var clickable = true
+    @Published var iconSet = IconSet.symbols
     @Published var sample = "Sample message"
     @Published var testResult = ""
     @Published var thickness = 1
@@ -85,6 +86,7 @@ final class SettingsModel: ObservableObject {
         if reducedMotion != settings.reducedMotion { reducedMotion = settings.reducedMotion }
         if followSystemMotion != settings.followSystemMotion { followSystemMotion = settings.followSystemMotion }
         if clickable != settings.clickable { clickable = settings.clickable }
+        if iconSet != IconPrefs.set { iconSet = IconPrefs.set }
         if sittingEnabled != settings.sittingEnabled { sittingEnabled = settings.sittingEnabled }
         if calendarEnabled != settings.calendarEnabled { calendarEnabled = settings.calendarEnabled }
         if self.calendarNote != calendarNote { self.calendarNote = calendarNote }
@@ -349,6 +351,8 @@ struct PillsTab: View {
                                         Text(row.title + (model.readingTitles[row.source].map { "  ·  " + ($0.split(separator: ":").first.map(String.init) ?? $0) } ?? "") + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
+                                    IconPickerButton(current: row.icon) { model.controller?.setPillIcon(source: row.source, id: row.id, icon: $0) }
+                                    ChartToggle(source: row.source, id: row.id)
                                     Picker("Zone", selection: model.pillZone(row)) {
                                         ForEach(Zone.allCases, id: \.self) { Text(title($0)).tag($0) }
                                     }
@@ -378,8 +382,11 @@ struct PillsTab: View {
                 TextField("8000", text: model.goal("steps")).frame(width: 80)
                 Text("Stand hours").foregroundStyle(.secondary)
                 TextField("12", text: model.goal("stand")).frame(width: 60)
+                Text("Water (ml)").foregroundStyle(.secondary)
+                TextField("2000", text: model.goal("water")).frame(width: 70)
                 Spacer()
             }
+            HistoryControls()
         }
         .padding(.top, 8)
     }
@@ -576,6 +583,14 @@ struct AppearanceTab: View {
             Section("Pills") {
                 Toggle("Pills are clickable", isOn: Binding(get: { model.clickable }, set: { model.controller?.setClickable($0) }))
                 Text("Click a pill to open it, right click for options. Off makes the whole bar ignore the mouse again. The strip and empty areas never take clicks either way.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Icons") {
+                Picker("Icon set", selection: Binding(get: { model.iconSet }, set: { model.controller?.setIconSet($0) })) {
+                    ForEach(IconSet.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text("Symbols draws crisp system icons matched to the pill text. Emoji shows what each source sends. None keeps the status dot only. Any pill can get its own icon in Pills.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Rules file") {

@@ -10,6 +10,13 @@ public enum GlowlineCloud {
     public static let inboxRecordType = "Inbox"
     public static let inboxRecordName = "inbox"
     public static let inboxSubscriptionID = "glowline-inbox-query"
+    public static let requestsRecordType = "Requests"
+    public static let requestsRecordName = "requests"
+    public static let requestsSubscriptionID = "glowline-requests-query"
+
+    public static var requestsRecordID: CKRecord.ID {
+        CKRecord.ID(recordName: requestsRecordName)
+    }
 
     public static var inboxRecordID: CKRecord.ID {
         CKRecord.ID(recordName: inboxRecordName)
@@ -54,6 +61,7 @@ public enum SnapshotField: String, CaseIterable {
     case charging
     case lowPower
     case shared
+    case logsWater
 }
 
 public extension HealthSnapshot {
@@ -85,7 +93,8 @@ public extension HealthSnapshot {
             batteryPercent: whole(.batteryPercent),
             charging: (fields[SnapshotField.charging.rawValue] as? NSNumber)?.boolValue,
             lowPower: (fields[SnapshotField.lowPower.rawValue] as? NSNumber)?.boolValue,
-            shared: fields[SnapshotField.shared.rawValue] as? [String]
+            shared: fields[SnapshotField.shared.rawValue] as? [String],
+            logsWater: (fields[SnapshotField.logsWater.rawValue] as? NSNumber)?.boolValue
         )
     }
 
@@ -119,6 +128,7 @@ public extension HealthSnapshot {
         if let charging { out[SnapshotField.charging.rawValue] = NSNumber(value: charging) }
         if let lowPower { out[SnapshotField.lowPower.rawValue] = NSNumber(value: lowPower) }
         if let shared { out[SnapshotField.shared.rawValue] = shared }
+        if let logsWater { out[SnapshotField.logsWater.rawValue] = NSNumber(value: logsWater) }
         return out
     }
 

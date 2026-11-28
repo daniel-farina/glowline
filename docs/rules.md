@@ -41,8 +41,8 @@ and does one of:
 
 `restyle` and `escalate` can also set:
 
-- `setIcon`: an emoji or short text drawn in front of the pill
-- `setMark`: a status mark at the end, such as a check mark, a warning sign or a face
+- `setIcon`: an SF Symbol name, an emoji or short text drawn in front of the pill
+- `setMark`: a status mark at the end: an SF Symbol name such as `checkmark.circle.fill` or `exclamationmark.triangle.fill`, an emoji, or short text
 - `template`: new text, with `{value}`, `{goal}`, `{percent}`, `{label}`, `{unit}`, `{icon}` and `{text}` filled in
 
 The first matching rule decides. A rule with `"continue": true` applies and then lets the rules below it apply too; where two rules set the same thing, the earlier one wins.

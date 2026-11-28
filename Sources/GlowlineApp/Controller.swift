@@ -1,5 +1,7 @@
 import AppKit
 import GlowlineCore
+import GlowlineHealthKit
+import GlowlineHealthReceiver
 
 final class Settings {
     let d: UserDefaults = {
@@ -82,6 +84,7 @@ struct PillRow: Identifiable, Equatable {
     let zone: Zone
     let enabled: Bool
     let live: Bool
+    var icon: String?
     var key: String { Pill.key(source, id) }
     var title: String { source + " / " + id }
 }
@@ -181,6 +184,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.build() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.render() }
+        HistoryKeeper.shared.start()
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         let every = min(5, max(1, settings.sitSeconds / 10))
         Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in self?.sitting() }
@@ -188,6 +192,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.calendarEnabled { setCalendar(true) }
         registerBuiltIn()
         health = HealthBridge(
+            defaults: settings.d,
             readings: { [weak self] rs in self?.healthReadings(rs) },
             phone: { [weak self] commands in self?.phoneMessages(commands) },
             moved: { [weak self] in self?.healthMoved() },
@@ -199,6 +204,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        HistoryKeeper.shared.flush()
         server?.stop()
     }
 
@@ -223,6 +229,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let health, health.on != healthWanted { applyHealth() }
         }
         if ticks % 60 == 0 { changed = true }
+        if ticks % 20 == 0 { HistoryKeeper.shared.tick({ self.store.snapshot().pills }, healthOn: settings.healthEnabled) }
         if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
         if changed { render() }
     }
@@ -297,7 +304,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (key, e) in entries {
             let prefs = engine.set.pref(e.source, e.id)
             let zone = prefs?.zone ?? engine.set.sources[e.source]?.zone ?? e.sent
-            let row = PillRow(source: e.source, id: e.id, label: e.label, zone: zone, enabled: prefs?.enabled ?? true, live: e.live)
+            let row = PillRow(source: e.source, id: e.id, label: e.label, zone: zone, enabled: prefs?.enabled ?? true, live: e.live, icon: prefs?.icon)
             out.append((Zone.allCases.firstIndex(of: zone) ?? 0, slots[key] ?? Int.max, e.seq, row))
         }
         return out.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map(\.3)
@@ -375,8 +382,74 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         case let .config(key, value):
             setConfig(key, value)
+        case let .water(action):
+            return water(action)
         }
         return nil
+    }
+
+    var waterGlass: Double {
+        WaterAmount.glass(settings.d.object(forKey: Control.Key.waterGlass.rawValue) as? Double)
+    }
+
+    func waterStatus() -> [String: Any] {
+        var w: [String: Any] = ["glass": waterGlass, "canLog": health?.canLogWater ?? false]
+        if let t = health?.waterTotal {
+            w["waiting"] = t.waiting
+            w["phoneHasNotSynced"] = t.stale
+        }
+        if let logs = health?.phoneLogsWater { w["phoneWritesToHealth"] = logs }
+        return w
+    }
+
+    func water(_ action: WaterAction) -> String {
+        guard let health else { return encode(["ok": false, "error": "health is not available"]) }
+        switch action {
+        case .undo:
+            let reply = undoWater()
+            return encode(reply)
+        case let .glasses(n):
+            return water(.log(milliliters: n * waterGlass))
+        case let .log(milliliters):
+            if let problem = health.logWater(milliliters) { return encode(["ok": false, "error": problem]) }
+            var o: [String: Any] = ["ok": true, "logged": milliliters]
+            if health.phoneLogsWater != true {
+                o["note"] = "Shown on the bar now. It is written to Health once Log water from the Mac is switched on in the iPhone app, under What to share."
+            } else {
+                o["note"] = "Shown on the bar now. The iPhone writes it to Health the next time it wakes."
+            }
+            return encode(o)
+        }
+    }
+
+    func undoWater() -> [String: Any] {
+        guard let health else { return ["ok": false, "error": "health is not available"] }
+        let last = IntakeQueue.lastUndoable(health.entries)
+        guard let last else {
+            let taken = health.entries.contains { $0.done }
+            return ["ok": false, "error": taken ? "The iPhone already wrote the last entry to Health. Remove it in the Health app." : "There is no water entry to undo."]
+        }
+        health.undoWater { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .removed: break
+            case .taken: self.say("WATER ALREADY IN HEALTH, UNDO THERE")
+            case .nothing: self.say("NO WATER ENTRY TO UNDO")
+            case .failed: self.say("UNDO FAILED, ICLOUD DID NOT ANSWER")
+            }
+        }
+        return ["ok": true, "undoing": last.milliliters]
+    }
+
+    func say(_ text: String) {
+        post(.pill(source: Controller.own, id: "water", kind: .info, text: text, zone: .center, ttl: 8, open: nil))
+        render()
+    }
+
+    func clickWater(_ milliliters: Double) {
+        if let problem = health?.logWater(milliliters) {
+            say(problem.contains("signed") ? "WATER NEEDS THE SIGNED BUILD" : "TURN ON HEALTH FROM IPHONE FIRST")
+        }
     }
 
     func setConfig(_ key: String, _ value: ConfigValue) {
@@ -386,6 +459,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case let .number(n): settings.d.set(n, forKey: key)
         case let .list(l): settings.d.set(l, forKey: key)
         case .none: settings.d.removeObject(forKey: key)
+        }
+        if key == Control.Key.iconSet.rawValue {
+            IconPrefs.reload(settings.d)
+            syncModel()
+            render()
+            return
         }
         if key == WeatherSource.cityKey, value != .none {
             settings.d.removeObject(forKey: WeatherSource.latitudeKey)
@@ -459,6 +538,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func handle(_ line: String) -> String? {
         LooksStore.shared.note(line)
         noteActions(line)
+        if let reply = HistoryKeeper.shared.handle(line) { return reply }
         do {
             if let c = try Control.parse(line) { return control(c) }
             let c = try Command.parse(line)
@@ -490,6 +570,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var hs: [String: Any] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h == .off ? healthNote() : h.text]
         if h == .error, let p = health?.problem { hs["problem"] = p }
         o["health"] = hs
+        o["water"] = waterStatus()
         o["effect"] = engine.effect(store.effects, now: Date()).rawValue
         o["paused"] = settings.paused
         o["reducedMotion"] = reduced
@@ -584,9 +665,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
-    func saveRules(_ set: RuleSet) {
+    func saveRules(_ wanted: RuleSet) {
         let path = Paths.rules
         let fm = FileManager.default
+        var set = wanted
+        if rulesStamp != nil, stamp() != rulesStamp, rulesError == nil, let data = fm.contents(atPath: path), let disk = try? RuleSet.parse(data) {
+            set = RuleSet.merged(base: engine.set, mine: wanted, disk: disk)
+        }
         if !set.problems.isEmpty {
             engine = Engine(set)
             syncModel()
@@ -765,7 +850,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
-        let sig = readings.map { "\($0.id)=\($0.text)" }.joined(separator: "|")
+        let sig = readings.map { "\($0.id)=\($0.text)\($0.icon)\($0.label)" }.joined(separator: "|")
         if sig == healthSig { return }
         healthSig = sig
         let ids = readings.map(\.id)

@@ -52,6 +52,7 @@ glowline notify --title Deploy --text "api is live" --kind done
 glowline clear --source build
 glowline status
 glowline styles
+glowline icons battery
 glowline demo
 ```
 
@@ -60,6 +61,7 @@ glowline demo
 - Kinds: `info`, `working`, `needs`, `blocked`, `critical`, `done`, `magenta`, `violet`. Zones: `left`, `center`, `right`.
 - `--ttl SECONDS` removes a pill or an effect by itself; `0` means until removed. `--open URL` stores a link with a pill.
 - `glowline notify` posts one pill from the source `notify` that leaves after 10 seconds.
+- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `"1 glass"`, `undo`). It shows on the bar at once and the iPhone app writes it to Apple Health; see [docs/health.md](docs/health.md).
 - `glowline send '<json>'` sends one raw protocol line and prints the status.
 - `glowline --help` lists everything.
 
@@ -163,11 +165,30 @@ Glowline adds five example rules the first time it runs. They are ordinary rules
 
 Edit rules in Settings, Rules, or in `rules.json` (`glowline rules path`); the file is reloaded within a second. `glowline rules list` and `glowline rules check` read it, and `glowline rules add --file FILE --owner NAME` and `glowline rules remove --owner NAME` let an app install and remove its own. Quiet hours (Settings, Quiet hours) keep the strip dark between two times of day unless something is `critical`. Everything is described in [docs/rules.md](docs/rules.md).
 
+## Charts
+
+Click a pill that carries a value and a chart of its history opens under it: Day by the hour, Week, Month, Year and All, with the total or average for the range, the change against the range before, the best day and, where a goal exists, the goal line and your streak. Escape or a click anywhere else closes it.
+
+- Values measured on the Mac (battery, CPU, memory, disk, the focus timer and any pill an app sends with a `value`) are recorded once a minute while their pill is on the bar. Minute points are kept for 48 hours, hourly points for 90 days and daily points after that.
+- Health values get their full past from the iPhone when you turn on Share history there. Until then the Mac charts what it has seen since the pill appeared.
+- Settings, Pills has a Chart on click box per pill, a Keep history switch and a Delete history button. Right click any pill for Show Chart.
+- `glowline history status` shows how much is kept, `glowline history clear` deletes it, `glowline history off` stops recording. No values are ever printed.
+
+History stays in your Glowline folder on this Mac and, for health, in your own private iCloud. See [docs/health.md](docs/health.md).
+
 ## Animations
 
 Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
 
 Reduced motion replaces every style with a calm variant. Full bar flashing never exceeds two flashes a second.
+
+## Icons
+
+Pills carry real vector icons, not emoji: SF Symbols drawn at the pixel density of the screen, sized and weighted to sit on the pill text, in the color of the pill's kind. Every built in value has one, and several follow the state, such as the battery level, the network link and the weather. Your own pills take any SF Symbol name in `icon` (`glowline pill add --id build --value 3 --label queued --icon hammer.fill`); emoji and short text still work and are drawn as they are. `glowline icons` lists the curated names and `glowline icons SEARCH` searches them.
+
+Settings, Appearance, **Icon set** switches the whole bar between Symbols, Emoji and None, and Settings, Pills gives any pill its own icon. Details are in [docs/protocol.md](docs/protocol.md#icons).
+
+SF Symbols are provided by macOS and drawn by the system. This project stores no symbol artwork, and Apple's license allows the symbols only in apps running on Apple platforms.
 
 ## Placement
 
@@ -190,6 +211,7 @@ Things to know before you start:
 
 - **The figures are about an hour behind.** iOS wakes the phone app roughly hourly in the background. Opening it syncs at once.
 - **The first signed build can take about ten minutes to work.** iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
+- **Water can be logged from the bar.** `glowline water 250`, or a click on the water pill. The Mac shows it at once and the iPhone writes it to Health when it next wakes, usually within a minute, at worst at its next hourly wake or when you open the app. Switch on "Log water from the Mac" in the iPhone app first.
 - **Privacy.** The figures live in the private iCloud database of your own Apple account and nowhere else. There is no other server and no analytics, and `glowline status` shows health pills with their text hidden.
 
 The full guide is in [companion/README.md](companion/README.md) and [docs/health.md](docs/health.md).

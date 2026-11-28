@@ -26,11 +26,17 @@
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Glowline reads the kinds of data you choose to share, such as today's steps, active energy, distance, stand hours, exercise, sleep, heart rate, workouts, mindful minutes, water and flights climbed, so your Mac can show them on its menu bar strip.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Glowline writes water to Health when you log a drink in this app, with its Shortcuts action, or from the bar on your Mac. It writes nothing else.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
