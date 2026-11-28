@@ -5,6 +5,7 @@
 - Water can be logged from the bar: `glowline water 250`, a click on the water pill, or its right click menu. The bar shows it at once, and the iPhone app writes it to Apple Health when it next wakes. The iPhone app also logs water directly and adds a Log Water action to Shortcuts.
 - A daily water goal (2000 ml) with two example rules.
 - A change made to the rules file from the command line is no longer lost when the app saves its own change a moment later.
+- Charts: click a pill that carries a value to see its history by day, week, month, year or all time, with totals, the change against the range before, the best day, a goal line and a goal streak. Values are recorded on the Mac once a minute; the iPhone app can share years of Health history through a new Share history switch. Settings, Pills chooses which pills open a chart, and `glowline history` shows or deletes what is kept.
 
 ## 0.1.0
 
