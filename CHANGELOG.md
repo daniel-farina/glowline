@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Pills draw SF Symbols in place of emoji: sharp at the screen's pixel density, matched to the pill text, tinted by kind, with a curated symbol for every built in value and state. Emoji and short text still work.
+- Icon set (Symbols, Emoji, None) in Settings, Appearance, a per pill icon in Settings, Pills, and `glowline icons`.
+- The example rules use symbol marks; untouched example rules are moved over, edited ones are left alone.
+
 ## 0.1.0
 
 The first version.

@@ -15,7 +15,7 @@ Send one JSON object per line. Unknown fields are ignored.
 
 - `strip` sets the effect for one source. `idle` clears it. An optional `ttl` in seconds is accepted here too.
 - `pill` adds or replaces the pill with that `source` and `id`. `kind` defaults to `info`, `zone` to `center`. `ttl` is in seconds and `0` means until removed. Text is cut at 80 characters. `open` is what a click on the pill opens: an `http` or `https` address, or an app's own scheme such as `myapp://build/7`. `file:`, `javascript:`, `data:`, `ssh:` and similar schemes are refused, and nothing is ever run as a command.
-- A pill with a `value` is a measured pill. `metric` is the stable name rules match on (it defaults to the `id`), `unit` and `label` describe the number, `icon` is an emoji or a few characters drawn in front, and `goal` is the target for that number. `text` may be left out: it is then made from the value and the label, such as `6,240 STEPS`. All of these fields are optional, and messages without them behave exactly as before.
+- A pill with a `value` is a measured pill. `metric` is the stable name rules match on (it defaults to the `id`), `unit` and `label` describe the number, `icon` is an SF Symbol name such as `bolt.fill` (or `sf:bolt.fill` to be explicit), an emoji, or a few characters, drawn in front, and `goal` is the target for that number. `text` may be left out: it is then made from the value and the label, such as `6,240 STEPS`. All of these fields are optional, and messages without them behave exactly as before.
 - `actions` on a pill is an optional list of up to four extra choices, shown at the top of the pill's right click menu: `"actions":[{"title":"Approve","open":"myapp://approve/7"},{"title":"Logs","open":"https://example.com/7"}]`. Each needs a `title` (cut at 40 characters) and an `open` that follows the same rules as the pill's own. Entries that break the rules are dropped, and sending the pill again without `actions` removes them.
 - `clear` removes that source's pills and effect.
 - `status` answers with one line: `version`, the winning `effect`, each source with its effect and pills, `pills` (every pill Glowline knows, with its zone, position and switch), `shown` (what is on the bar after your rules) and `goals`.
@@ -67,3 +67,19 @@ Pills take clicks; the strip, the glow and every empty part of the bar never do.
 - **Right click** (or Control click) shows your `actions` first, then Hide This Pill, Hide Everything from that source, Mute for 1 Hour, Move to Left, Center or Right, and Show as Automatic, Full, Compact or Icon. These are saved in `rules.json` under `pills` (`enabled`, `zone`, `form`, `mutedUntil`), so they also show in Settings, Pills.
 - `glowline pills show --all` brings back every hidden and muted pill, and every source hidden through the rules file. A built in source switched off from the menu is switched back on in Settings, Sources.
 - Settings, Appearance, "Pills are clickable" turns all of this off and makes the whole bar ignore the mouse again.
+
+## Icons
+
+`icon` accepts three things:
+
+- **An SF Symbol name**, such as `figure.walk`, `drop.fill` or `battery.50percent`. Glowline draws it as a vector at the screen's pixel density, sized and weighted to match the pill text, in the color of the pill's kind. Prefix it with `sf:` when the name could be read as a word.
+- **An emoji**, drawn as part of the text.
+- **Short text**, drawn as part of the text.
+
+A name macOS does not know is dropped if it looks like a symbol name (it contains a dot or is longer than six characters), and drawn as text otherwise, so nothing breaks on an older system. When a measured pill has both a `value` and a `goal`, a symbol with a variable form, such as `speaker.wave.3.fill` or `chart.bar.fill`, fills in proportion.
+
+Built in sources have a curated symbol for every value, and several follow the state: the battery symbol follows the level and shows a bolt while charging, the network symbol follows the link, the weather symbol follows the sky and the time of day. `glowline icons` lists the curated names, `glowline icons SEARCH` searches them, and any other SF Symbol name works too.
+
+The person at the Mac has the last word: Settings, Appearance, Icon set chooses Symbols, Emoji or None for the whole bar (`glowline icons --set emoji`), and Settings, Pills gives any pill its own icon (`glowline pills icon SOURCE/ID NAME`, or `default` to undo).
+
+SF Symbols are part of macOS and are drawn by the system. No symbol artwork is stored in this project, and Apple's license allows them only in apps running on Apple platforms.

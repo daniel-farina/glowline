@@ -52,6 +52,7 @@ glowline notify --title Deploy --text "api is live" --kind done
 glowline clear --source build
 glowline status
 glowline styles
+glowline icons battery
 glowline demo
 ```
 
@@ -168,6 +169,14 @@ Edit rules in Settings, Rules, or in `rules.json` (`glowline rules path`); the f
 Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
 
 Reduced motion replaces every style with a calm variant. Full bar flashing never exceeds two flashes a second.
+
+## Icons
+
+Pills carry real vector icons, not emoji: SF Symbols drawn at the pixel density of the screen, sized and weighted to sit on the pill text, in the color of the pill's kind. Every built in value has one, and several follow the state, such as the battery level, the network link and the weather. Your own pills take any SF Symbol name in `icon` (`glowline pill add --id build --value 3 --label queued --icon hammer.fill`); emoji and short text still work and are drawn as they are. `glowline icons` lists the curated names and `glowline icons SEARCH` searches them.
+
+Settings, Appearance, **Icon set** switches the whole bar between Symbols, Emoji and None, and Settings, Pills gives any pill its own icon. Details are in [docs/protocol.md](docs/protocol.md#icons).
+
+SF Symbols are provided by macOS and drawn by the system. This project stores no symbol artwork, and Apple's license allows the symbols only in apps running on Apple platforms.
 
 ## Placement
 
