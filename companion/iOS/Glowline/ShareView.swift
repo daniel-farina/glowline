@@ -30,6 +30,7 @@ struct ShareView: View {
                     }
                 }
             }
+            HistorySection()
             Section {
                 Toggle(isOn: Binding(get: { model.logWater }, set: { on in Task { await model.setLogWater(on) } })) {
                     Label {

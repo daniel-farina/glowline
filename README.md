@@ -164,6 +164,17 @@ Glowline adds five example rules the first time it runs. They are ordinary rules
 
 Edit rules in Settings, Rules, or in `rules.json` (`glowline rules path`); the file is reloaded within a second. `glowline rules list` and `glowline rules check` read it, and `glowline rules add --file FILE --owner NAME` and `glowline rules remove --owner NAME` let an app install and remove its own. Quiet hours (Settings, Quiet hours) keep the strip dark between two times of day unless something is `critical`. Everything is described in [docs/rules.md](docs/rules.md).
 
+## Charts
+
+Click a pill that carries a value and a chart of its history opens under it: Day by the hour, Week, Month, Year and All, with the total or average for the range, the change against the range before, the best day and, where a goal exists, the goal line and your streak. Escape or a click anywhere else closes it.
+
+- Values measured on the Mac (battery, CPU, memory, disk, the focus timer and any pill an app sends with a `value`) are recorded once a minute while their pill is on the bar. Minute points are kept for 48 hours, hourly points for 90 days and daily points after that.
+- Health values get their full past from the iPhone when you turn on Share history there. Until then the Mac charts what it has seen since the pill appeared.
+- Settings, Pills has a Chart on click box per pill, a Keep history switch and a Delete history button. Right click any pill for Show Chart.
+- `glowline history status` shows how much is kept, `glowline history clear` deletes it, `glowline history off` stops recording. No values are ever printed.
+
+History stays in your Glowline folder on this Mac and, for health, in your own private iCloud. See [docs/health.md](docs/health.md).
+
 ## Animations
 
 Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
