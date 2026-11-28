@@ -393,8 +393,41 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         WaterAmount.glass(settings.d.object(forKey: Control.Key.waterGlass.rawValue) as? Double)
     }
 
+    var waterPresets: [WaterPreset] {
+        if let s = settings.d.string(forKey: Control.Key.waterPresets.rawValue),
+           let parsed = WaterPreset.parseList(s) {
+            return parsed
+        }
+        if let list = settings.d.stringArray(forKey: Control.Key.waterPresets.rawValue),
+           let parsed = WaterPreset.parseList(list.joined(separator: ",")) {
+            return parsed
+        }
+        return WaterPreset.defaults()
+    }
+
+    var waterGoal: Double {
+        engine.set.goals[WaterAmount.metric] ?? WaterAmount.defaultGoal
+    }
+
+    var waterCurrentMilliliters: Double {
+        health?.waterTotal?.milliliters
+            ?? store.snapshot().pills.first { $0.source == HealthStatus.source && $0.id == WaterAmount.metric }?.value
+            ?? 0
+    }
+
+    func celebrateWaterGoal(before: Double, added: Double) {
+        let goal = waterGoal
+        guard goal > 0, before < goal, before + added >= goal else { return }
+        post(.strip(source: Controller.own, effect: .done, ttl: 4))
+        render()
+    }
+
     func waterStatus() -> [String: Any] {
-        var w: [String: Any] = ["glass": waterGlass, "canLog": health?.canLogWater ?? false]
+        var w: [String: Any] = [
+            "glass": waterGlass,
+            "canLog": health?.canLogWater ?? false,
+            "presets": waterPresets.map { ["id": $0.id, "label": $0.label, "ml": $0.milliliters, "symbol": $0.symbol] },
+        ]
         if let t = health?.waterTotal {
             w["waiting"] = t.waiting
             w["phoneHasNotSynced"] = t.stale
@@ -412,7 +445,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case let .glasses(n):
             return water(.log(milliliters: n * waterGlass))
         case let .log(milliliters):
+            let before = waterCurrentMilliliters
             if let problem = health.logWater(milliliters) { return encode(["ok": false, "error": problem]) }
+            celebrateWaterGoal(before: before, added: milliliters)
             var o: [String: Any] = ["ok": true, "logged": milliliters]
             if health.phoneLogsWater != true {
                 o["note"] = "Shown on the bar now. It is written to Health once Log water from the Mac is switched on in the iPhone app, under What to share."
@@ -433,7 +468,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         health.undoWater { [weak self] result in
             guard let self else { return }
             switch result {
-            case .removed: break
+            case .removed: self.refreshWaterPopover()
             case .taken: self.say("WATER ALREADY IN HEALTH, UNDO THERE")
             case .nothing: self.say("NO WATER ENTRY TO UNDO")
             case .failed: self.say("UNDO FAILED, ICLOUD DID NOT ANSWER")
@@ -448,9 +483,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func clickWater(_ milliliters: Double) {
+        let before = waterCurrentMilliliters
         if let problem = health?.logWater(milliliters) {
             say(problem.contains("signed") ? "WATER NEEDS THE SIGNED BUILD" : "TURN ON HEALTH FROM IPHONE FIRST")
+            return
         }
+        celebrateWaterGoal(before: before, added: milliliters)
     }
 
     func setConfig(_ key: String, _ value: ConfigValue) {
@@ -475,6 +513,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             registered[id]?.sig = nil
             poll(id)
             settle(id)
+        }
+        if key == Control.Key.waterPresets.rawValue || key == Control.Key.waterGlass.rawValue {
+            refreshWaterPopover()
         }
         syncModel()
     }
@@ -857,7 +898,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let sig = readings.map { "\($0.id)=\($0.text)\($0.icon)\($0.label)" }.joined(separator: "|")
-        if sig == healthSig { return }
+        if sig == healthSig {
+            refreshWaterPopover()
+            return
+        }
         healthSig = sig
         let ids = readings.map(\.id)
         for p in store.snapshot().pills where p.source == source && !ids.contains(p.id) { store.apply(.unpill(source: source, id: p.id), now: now) }
@@ -866,6 +910,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                  note: .pill(source: source, id: r.id, kind: .info, text: "today's numbers", zone: .left, ttl: nil, open: nil))
         }
         render()
+        refreshWaterPopover()
     }
 
     func healthMoved() {
