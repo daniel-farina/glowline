@@ -60,6 +60,34 @@ final class HealthReader: @unchecked Sendable {
         try await store.requestAuthorization(toShare: [], read: wanted)
     }
 
+    var canWriteWater: Bool {
+        Self.available && store.authorizationStatus(for: water) == .sharingAuthorized
+    }
+
+    func requestWaterWrite() async throws {
+        guard Self.available else { throw HealthReadError.unavailable }
+        try await store.requestAuthorization(toShare: [water], read: [water])
+    }
+
+    func hasWater(id: String) async throws -> Bool {
+        let match = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [id])
+        return try await !samples(water, predicate: match, limit: 1).isEmpty
+    }
+
+    func writeWater(milliliters: Double, at date: Date, id: String) async throws -> Bool {
+        guard Self.available else { throw HealthReadError.unavailable }
+        if try await hasWater(id: id) { return false }
+        let sample = HKQuantitySample(
+            type: water,
+            quantity: HKQuantity(unit: .literUnit(with: .milli), doubleValue: milliliters),
+            start: date,
+            end: date,
+            metadata: [HKMetadataKeySyncIdentifier: id, HKMetadataKeySyncVersion: 1, HKMetadataKeyExternalUUID: id]
+        )
+        try await store.save(sample)
+        return true
+    }
+
     func today(share: ShareSettings, now: Date = Date(), calendar: Calendar = .current) async throws -> HealthSnapshot {
         guard Self.available else { throw HealthReadError.unavailable }
         let start = calendar.startOfDay(for: now)

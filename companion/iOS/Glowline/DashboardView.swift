@@ -5,6 +5,8 @@ struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
+    @State private var askAmount = false
+    @State private var amount = ""
 
     var body: some View {
         NavigationStack {
@@ -44,6 +46,29 @@ struct DashboardView: View {
                         Label("Health data is not available on this device.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                     }
+                }
+                Section {
+                    HStack(spacing: 12) {
+                        ForEach(WaterChoice.standard(locale), id: \.milliliters) { choice in
+                            Button(choice.title) {
+                                Task { _ = await model.log(milliliters: choice.milliliters) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        Button("Other") { askAmount = true }
+                            .buttonStyle(.bordered)
+                        Spacer()
+                        if model.waterBusy { ProgressView() }
+                    }
+                    if let note = model.waterNote {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("Log water")
+                } footer: {
+                    Text("Saved to Health. The first tap makes iOS ask for permission to write water.")
                 }
                 Section {
                     NavigationLink {
@@ -97,6 +122,18 @@ struct DashboardView: View {
             }
             .navigationTitle("Glowline")
             .refreshable { await model.sync() }
+            .alert("Log water", isPresented: $askAmount) {
+                TextField(WaterChoice.unit(locale), text: $amount)
+                    .keyboardType(.decimalPad)
+                Button("Log") {
+                    let ml = WaterChoice.milliliters(amount, locale: locale)
+                    amount = ""
+                    if let ml { Task { _ = await model.log(milliliters: ml) } }
+                }
+                Button("Cancel", role: .cancel) { amount = "" }
+            } message: {
+                Text("Amount in \(WaterChoice.unit(locale))")
+            }
         }
     }
 
@@ -145,5 +182,30 @@ struct DashboardView: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
+    }
+}
+
+struct WaterChoice {
+    let title: String
+    let milliliters: Double
+
+    static func us(_ locale: Locale) -> Bool {
+        locale.measurementSystem == .us
+    }
+
+    static func unit(_ locale: Locale) -> String {
+        us(locale) ? "fl oz" : "ml"
+    }
+
+    static func standard(_ locale: Locale) -> [WaterChoice] {
+        let amounts: [Double] = us(locale) ? [8 / WaterMath.ouncesPerMilliliter, 16 / WaterMath.ouncesPerMilliliter] : [250, 500]
+        return amounts.map { WaterChoice(title: WaterMath.amount(milliliters: $0, locale: locale), milliliters: $0) }
+    }
+
+    static func milliliters(_ text: String, locale: Locale) -> Double? {
+        let clean = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        guard let n = Double(clean), n > 0 else { return nil }
+        let ml = us(locale) ? n / WaterMath.ouncesPerMilliliter : n
+        return ml <= IntakeEntry.maxMilliliters ? ml : nil
     }
 }

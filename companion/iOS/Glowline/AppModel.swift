@@ -31,8 +31,12 @@ final class AppModel {
     var syncing = false
     var problem: String?
     var share: ShareSettings
+    var logWater: Bool
+    var waterNote: String?
+    var waterBusy = false
 
     private init() {
+        logWater = UserDefaults.standard.bool(forKey: "logWater")
         onboarded = defaults.bool(forKey: "onboarded")
         lastSync = defaults.object(forKey: "lastSync") as? Date
         share = ShareSettings(stored: defaults.stringArray(forKey: "shared"))
@@ -47,7 +51,10 @@ final class AppModel {
         guard onboarded, !started, HealthReader.available else { return }
         started = true
         watch()
-        Task { await sync() }
+        Task {
+            await listenForMac()
+            await sync()
+        }
     }
 
     private func watch() {
@@ -88,6 +95,97 @@ final class AppModel {
         await sync()
     }
 
+    var canWriteWater: Bool {
+        reader.canWriteWater
+    }
+
+    func setLogWater(_ on: Bool) async {
+        guard logWater != on else { return }
+        if on {
+            guard HealthReader.available else {
+                health = .unavailable
+                return
+            }
+            do {
+                try await reader.requestWaterWrite()
+            } catch {
+                waterNote = "Health could not be asked for permission. \(error.localizedDescription)"
+                return
+            }
+            guard reader.canWriteWater else {
+                waterNote = "Health did not allow writing water. Turn on Water under Health, Data Access and Devices, Glowline, then switch this on again."
+                return
+            }
+        }
+        logWater = on
+        defaults.set(on, forKey: "logWater")
+        waterNote = nil
+        if on {
+            if !share.has(.water) {
+                share.set(.water, true)
+                defaults.set(share.stored, forKey: "shared")
+                if started { watch() }
+            }
+            await listenForMac()
+        }
+        await sync()
+    }
+
+    func listenForMac() async {
+        guard logWater, let containerID else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+        let store = CloudIntakeStore(containerID: containerID)
+        do {
+            try await store.prepare()
+            try await store.ensureSubscription()
+        } catch {
+            waterNote = "The Mac can still log water, but iCloud would not set up the wake up call, so entries arrive when this app next runs."
+        }
+    }
+
+    func log(milliliters: Double) async -> Bool {
+        guard HealthReader.available, milliliters > 0 else { return false }
+        waterBusy = true
+        defer { waterBusy = false }
+        do {
+            if !reader.canWriteWater { try await reader.requestWaterWrite() }
+            guard reader.canWriteWater else {
+                waterNote = "Health did not allow writing water. Turn on Water under Health, Data Access and Devices, Glowline."
+                return false
+            }
+            _ = try await reader.writeWater(milliliters: min(IntakeEntry.maxMilliliters, milliliters), at: Date(), id: UUID().uuidString)
+            waterNote = nil
+        } catch {
+            waterNote = "Water could not be saved to Health. \(error.localizedDescription)"
+            return false
+        }
+        if !share.has(.water) {
+            share.set(.water, true)
+            defaults.set(share.stored, forKey: "shared")
+            if started { watch() }
+        }
+        await sync()
+        return true
+    }
+
+    private func takeFromMac() async {
+        guard logWater, reader.canWriteWater, let containerID else { return }
+        let store = CloudIntakeStore(containerID: containerID)
+        do {
+            let waiting = IntakeQueue.pending(try await store.entries()).filter { $0.kind == .water }
+            guard !waiting.isEmpty else { return }
+            var written: Set<String> = []
+            for entry in waiting {
+                _ = try await reader.writeWater(milliliters: entry.milliliters, at: entry.at, id: entry.id)
+                written.insert(entry.id)
+            }
+            try await store.markDone(written)
+            waterNote = nil
+        } catch {
+            waterNote = "Water from the Mac could not be saved yet. \(error.localizedDescription)"
+        }
+    }
+
     func sync(quiet: Bool = false) async {
         if let running {
             await running.value
@@ -120,6 +218,7 @@ final class AppModel {
         }
         syncing = true
         defer { syncing = false }
+        await takeFromMac()
         var current: HealthSnapshot
         do {
             current = try await reader.today(share: share)
@@ -131,6 +230,7 @@ final class AppModel {
         phone(into: &current)
         let stored = share.stored
         current.shared = stored.isEmpty ? ["none"] : stored
+        current.logsWater = logWater && reader.canWriteWater
         snapshot = current
         let activity = share.has(.steps) || share.has(.energy) || share.has(.distance)
         let empty = current.steps == 0 && current.activeEnergyKcal == 0 && current.distanceMeters == 0 && current.lastMovementAt == nil
