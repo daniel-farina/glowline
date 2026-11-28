@@ -33,6 +33,8 @@ glowline: drive the Glowline strip and pills
   glowline rules add --file FILE [--owner NAME]
       adds the rules in FILE, tagged with the owner, replacing that owner's earlier rules
   glowline rules remove --owner NAME
+  glowline styles
+      lists the strip and pill styles you can choose in Settings, Animations
   glowline status
   glowline demo
   glowline send '<json>'
