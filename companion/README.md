@@ -83,7 +83,7 @@ await source.start(pollEvery: 300)
 
 ## Limits
 
-- **A few minutes for messages.** A message from Shortcuts reaches the Mac at its next check, which is every five minutes unless a silent push arrives first.
+- **Up to a minute for messages.** A message from Shortcuts reaches the Mac at its next check, which the Mac app runs every minute unless a silent push arrives first.
 - **Battery is not live.** iOS does not wake apps when the battery changes, so the level is as old as the last sync.
 - **Sync Glowline may read nothing while the phone is locked**, because iOS keeps Health data encrypted then.
 - **About hourly in the background.** iOS wakes apps for cumulative types such as steps at most about once an hour, and may delay that further on low battery or when the phone is locked for long periods. Opening the app syncs immediately. This is an iOS limit, not a setting.
