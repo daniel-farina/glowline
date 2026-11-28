@@ -52,13 +52,14 @@ struct FileSnapshotStore: SnapshotStore {
     }
 }
 
-final class HealthBridge {
+final class HealthBridge: @unchecked Sendable {
     private var source: HealthSource?
     private var cloud: CloudSnapshotStore?
     private var outcome = HealthStatus.Outcome.pending
     private var account = HealthStatus.Account.unknown
     private var run = 0
     private(set) var on = false
+    private(set) var problem: String?
     private let deliver: ([String]) -> Void
     private let moved: () -> Void
     private let changed: () -> Void
@@ -95,6 +96,12 @@ final class HealthBridge {
         HealthStatus.resolve(enabled: on, entitled: HealthBridge.entitled, account: account, outcome: outcome)
     }
 
+    var note: String {
+        let st = status
+        guard st == .error, let p = problem else { return st.text }
+        return "\(st.text) (\(p.split(separator: ":").first.map(String.init) ?? p))"
+    }
+
     func set(_ enable: Bool) {
         run += 1
         let mine = run
@@ -103,6 +110,7 @@ final class HealthBridge {
         cloud = nil
         outcome = .pending
         account = .unknown
+        problem = nil
         on = enable
         guard enable else { return changed() }
         let inner: SnapshotStore
@@ -158,10 +166,16 @@ final class HealthBridge {
         guard run == mine else { return }
         let before = status
         switch result {
-        case .success(.none): outcome = .missing
-        case .success(.some(let s)): outcome = s.isForDay(Date()) ? .today : .old
-        case .failure:
+        case .success(.none):
+            outcome = .missing
+            problem = nil
+        case .success(.some(let s)):
+            outcome = s.isForDay(Date()) ? .today : .old
+            problem = nil
+        case .failure(let error):
+            let e = error as NSError
             outcome = .failed
+            problem = "\(e.domain) \(e.code): \(e.localizedDescription)"
             if let c = cloud {
                 Task { [weak self] in
                     let state = await c.accountState()

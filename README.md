@@ -15,7 +15,7 @@ Glowline draws in its own click-through layer above the menu bar. It moves nothi
 
 ## Build and run
 
-Requires macOS 13 or later and Xcode's command line tools.
+Requires macOS 14 or later and Xcode's command line tools.
 
 ```
 swift build
@@ -168,6 +168,41 @@ Reduced motion replaces the strobe, sparks, chase, comets and the pill shake wit
 - **Rules do not bring back what was dropped at the door.** Muting and source switches apply to what is on screen right away, in both directions. A changed `setTtl` or an `escalate` only applies to messages that arrive after the change.
 - **Not notarized, no login item.** Start it yourself for now.
 
-## Companion
+## Health from your iPhone
 
-Health figures from an iPhone are planned through iCloud. See `docs/companion.md`.
+Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads today's steps, active energy, distance and stand hours and saves them to your own private iCloud database. The Mac app reads that record and shows the figures as dim pills in the left zone, from a built in source named `health`. It is off until you turn it on in the menu ("Health from iPhone") or in Settings, Sources.
+
+There are two builds, and only one of them can reach iCloud.
+
+**Plain build (`scripts/bundle.sh`).** Ad hoc signed, needs no Apple account. Everything works except health: iCloud only talks to apps signed by a developer team. With health switched on, this build shows one state, "Needs a signed build", and no pills.
+
+**Signed build (`scripts/bundle-signed.sh`).** For people with an Apple developer team.
+
+1. Install the iPhone app first, following `companion/README.md`. That creates `companion/Local.xcconfig` with your `DEVELOPMENT_TEAM` and `BUNDLE_PREFIX`. The file is not tracked by git.
+2. Sign in to your Apple account in Xcode, Settings, Accounts, and install XcodeGen (`brew install xcodegen`).
+3. Run `scripts/bundle-signed.sh`. It asks Xcode for a development profile for `<prefix>.glowline` with the container `iCloud.<prefix>.glowline` (the same container the iPhone app uses), then builds the app as usual and signs it with that profile. The first run registers the app identifier and this Mac with your team.
+4. Start `dist/Glowline.app` and switch health on.
+
+The Mac must be signed in to the same Apple account as the iPhone. The signed build is not sandboxed, so the socket, the rules file and your settings stay where they are in both builds.
+
+`glowline status` reports where health stands under `health`:
+
+| State | Meaning |
+|---|---|
+| `off` | Switched off |
+| `unsigned` | This build cannot reach iCloud. Use the signed build |
+| `signedOut` | This Mac is not signed in to iCloud |
+| `checking` | First read in progress |
+| `waiting` | No record yet. Open Glowline on the iPhone and allow Health |
+| `stale` | The last record is from an earlier day. No pills until the phone syncs today |
+| `live` | Showing today's figures |
+| `error` | iCloud refused or did not answer. `problem` carries the reason. Glowline tries again every five minutes |
+
+Things to know:
+
+- **The figures are about an hour behind.** iOS wakes the iPhone app roughly hourly in the background. Opening it syncs at once.
+- **Updates arrive by push, with a check every five minutes as a fallback.**
+- **Moving clears the sitting reminder.** A gain of 30 steps or more between two updates restarts the sitting clock.
+- **A new app identifier can take a while to work.** Right after the first signed build, iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
+- **Figures stay local.** `glowline status` shows health pills with their text hidden, and nothing is logged.
+- `GLOWLINE_HEALTH_FILE=/path/to/snapshot.json` makes any build read a JSON snapshot from a file, for trying the layout without an iPhone. `GLOWLINE_HEALTH_POLL` sets the check interval in seconds.

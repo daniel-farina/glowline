@@ -1,6 +1,6 @@
-# iPhone companion (planned)
+# iPhone companion: design note
 
-Apple Health data cannot be read on a Mac, so an iPhone app sends it. This page describes the design. Nothing here is built into the Mac app yet: no CloudKit container, no entitlement.
+Apple Health data cannot be read on a Mac, so an iPhone app sends it. This page is the original design note. The built version lives in `companion/`, and the README section "Health from your iPhone" describes how to use it. Field names in the shipped record differ slightly from the table below.
 
 ## Route: private iCloud database
 

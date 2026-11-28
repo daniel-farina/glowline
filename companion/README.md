@@ -68,17 +68,7 @@ If the first build fails on signing, open `iOS/GlowlineCompanion.xcodeproj` once
 
 ## Reading it on the Mac
 
-The Mac app must be signed by the **same team** and carry the **same container** (`iCloud.<BUNDLE_PREFIX>.glowline`) in its iCloud entitlement, or CloudKit will refuse it. An ad hoc signed Mac build cannot read the data.
-
-```swift
-import GlowlineHealthReceiver
-
-let source = HealthSource(containerID: "iCloud.com.yourname.glowline")
-await source.start()
-try? await HealthSubscription.register(containerID: "iCloud.com.yourname.glowline")
-```
-
-For silent pushes the Mac app also needs the push notification entitlement, a call to `NSApplication.shared.registerForRemoteNotifications()`, and to forward `application(_:didReceiveRemoteNotification:)` to `source.remoteNotificationArrived()`. Without that it still updates through the 15 minute poll.
+The Mac app has this built in as the `health` source. Build it with `scripts/bundle-signed.sh` from the repository root, which signs it with the same team and the same container (`iCloud.<BUNDLE_PREFIX>.glowline`), then switch on "Health from iPhone" in its menu. An ad hoc signed Mac build cannot read the data. The main README section "Health from your iPhone" has the details and the list of states.
 
 ## Development
 

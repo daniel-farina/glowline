@@ -203,7 +203,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             o["sources"] = sources
         }
         let h = health?.status ?? .off
-        o["health"] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h.text]
+        var hs: [String: Any] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h.text]
+        if h == .error, let p = health?.problem { hs["problem"] = p }
+        o["health"] = hs
         o["effect"] = engine.effect(store.effects, now: Date()).rawValue
         o["paused"] = settings.paused
         o["reducedMotion"] = reduced
@@ -291,7 +293,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func syncModel() {
-        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: (health?.status ?? .off).text)
+        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: health?.note ?? HealthStatus.off.text)
     }
 
     func calendarNote() -> String {
