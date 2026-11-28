@@ -1,15 +1,53 @@
 import Foundation
 
 public struct Pill: Equatable {
-    public let source: String
-    public let id: String
-    public let kind: Kind
-    public let text: String
-    public let zone: Zone
-    public let open: String?
-    public let expires: Date?
+    public var source: String
+    public var id: String
+    public var kind: Kind
+    public var text: String
+    public var zone: Zone
+    public var open: String?
+    public var expires: Date?
+    public var metric: String?
+    public var value: Double?
+    public var unit: String?
+    public var label: String?
+    public var icon: String?
+    public var goal: Double?
+    public var mark: String?
+    public var body: String
 
-    public var key: String { source + "\u{1f}" + id }
+    public init(source: String, id: String, kind: Kind, text: String, zone: Zone, open: String? = nil, expires: Date? = nil,
+                metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil,
+                goal: Double? = nil, mark: String? = nil) {
+        self.source = source
+        self.id = id
+        self.kind = kind
+        self.text = text
+        self.zone = zone
+        self.open = open
+        self.expires = expires
+        self.metric = metric
+        self.value = value
+        self.unit = unit
+        self.label = label
+        self.icon = icon
+        self.goal = goal
+        self.mark = mark
+        body = text
+    }
+
+    public var key: String { Pill.key(source, id) }
+
+    public static func key(_ source: String, _ id: String) -> String { source + "\u{1f}" + id }
+
+    public var measured: Bool { value != nil || metric != nil }
+
+    public var name: String { metric ?? id }
+
+    public static func compose(icon: String?, body: String, mark: String?) -> String {
+        [icon, body, mark].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
 }
 
 public struct Snapshot: Equatable {
@@ -46,6 +84,18 @@ public final class Store {
         case let .pill(source, id, kind, text, zone, ttl, open):
             let life = ttl ?? (kind == .done ? Store.donePill : nil)
             let p = Pill(source: source, id: id, kind: kind, text: text, zone: zone, open: open, expires: life.map { now.addingTimeInterval($0) })
+            if let i = pills.firstIndex(where: { $0.key == p.key }) {
+                pills[i] = p
+            } else {
+                pills.append(p)
+            }
+        case let .data(d):
+            let life = d.ttl ?? (d.kind == .done ? Store.donePill : nil)
+            let body = d.body
+            var p = Pill(source: d.source, id: d.id, kind: d.kind, text: Pill.compose(icon: d.icon, body: body, mark: nil), zone: d.zone, open: d.open,
+                         expires: life.map { now.addingTimeInterval($0) }, metric: d.metric, value: d.value, unit: d.unit, label: d.label,
+                         icon: d.icon, goal: d.goal)
+            p.body = body
             if let i = pills.firstIndex(where: { $0.key == p.key }) {
                 pills[i] = p
             } else {
@@ -89,6 +139,12 @@ public final class Store {
         for p in pills {
             var o: [String: Any] = ["id": p.id, "kind": p.kind.rawValue, "text": p.text, "zone": p.zone.rawValue]
             if let open = p.open { o["open"] = open }
+            if let v = p.metric { o["metric"] = v }
+            if let v = p.value { o["value"] = v }
+            if let v = p.unit { o["unit"] = v }
+            if let v = p.label { o["label"] = v }
+            if let v = p.icon { o["icon"] = v }
+            if let v = p.goal { o["goal"] = v }
             var entry = sources[p.source] ?? ["effect": Effect.idle.rawValue, "pills": [[String: Any]]()]
             entry["pills"] = ((entry["pills"] as? [[String: Any]]) ?? []) + [o]
             sources[p.source] = entry

@@ -19,9 +19,89 @@ public struct ParseError: Error, Equatable, CustomStringConvertible {
     public init(_ description: String) { self.description = description }
 }
 
+public struct DataPill: Equatable, Sendable {
+    public var source: String
+    public var id: String
+    public var kind: Kind
+    public var text: String?
+    public var zone: Zone
+    public var ttl: Double?
+    public var open: String?
+    public var metric: String?
+    public var value: Double?
+    public var unit: String?
+    public var label: String?
+    public var icon: String?
+    public var goal: Double?
+
+    public init(source: String, id: String, kind: Kind = .info, text: String? = nil, zone: Zone = .center, ttl: Double? = nil, open: String? = nil,
+                metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil, goal: Double? = nil) {
+        self.source = source
+        self.id = id
+        self.kind = kind
+        self.text = text
+        self.zone = zone
+        self.ttl = ttl
+        self.open = open
+        self.metric = metric
+        self.value = value
+        self.unit = unit
+        self.label = label
+        self.icon = icon
+        self.goal = goal
+    }
+
+    public var body: String {
+        if let text, !text.isEmpty { return text }
+        return Metric.body(value: value, unit: unit, label: label)
+    }
+}
+
+public enum Metric {
+    public static let keys = ["metric", "value", "unit", "label", "icon", "goal"]
+
+    public static func number(_ value: Double, locale: Locale = .current) -> String {
+        let f = NumberFormatter()
+        f.locale = locale
+        f.numberStyle = .decimal
+        let whole = value == value.rounded() || abs(value) >= 1000
+        f.minimumFractionDigits = whole ? 0 : 1
+        f.maximumFractionDigits = whole ? 0 : 1
+        return f.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    public static func body(value: Double?, unit: String?, label: String?, locale: Locale = .current) -> String {
+        let tail = [label, unit].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+        let head = value.map { number($0, locale: locale) } ?? ""
+        return [head, tail.uppercased()].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    public static func percent(value: Double?, goal: Double?) -> Double? {
+        guard let value, let goal, goal > 0 else { return nil }
+        return value / goal * 100
+    }
+
+    public static func fill(_ template: String, value: Double?, goal: Double?, unit: String?, label: String?, icon: String?, text: String, locale: Locale = .current) -> String {
+        var out = template
+        let pct = percent(value: value, goal: goal).map { String(Int($0.rounded())) } ?? ""
+        let pairs: [(String, String)] = [
+            ("{value}", value.map { number($0, locale: locale) } ?? ""),
+            ("{goal}", goal.map { number($0, locale: locale) } ?? ""),
+            ("{percent}", pct),
+            ("{unit}", unit ?? ""),
+            ("{label}", label ?? ""),
+            ("{icon}", icon ?? ""),
+            ("{text}", text),
+        ]
+        for (k, v) in pairs { out = out.replacingOccurrences(of: k, with: v) }
+        return out.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+    }
+}
+
 public enum Command: Equatable {
     case strip(source: String, effect: Effect, ttl: Double?)
     case pill(source: String, id: String, kind: Kind, text: String, zone: Zone, ttl: Double?, open: String?)
+    case data(DataPill)
     case unpill(source: String, id: String)
     case clear(source: String)
     case status
@@ -56,6 +136,24 @@ public enum Command: Equatable {
         switch op {
         case "strip":
             return .strip(source: try text("source"), effect: try pick("effect", nil), ttl: try ttl())
+        case "pill" where Metric.keys.contains(where: { o[$0] != nil && !(o[$0] is NSNull) }):
+            func number(_ key: String) throws -> Double? {
+                guard let v = o[key], !(v is NSNull) else { return nil }
+                guard let n = v as? NSNumber, !(v is String), n.doubleValue.isFinite else { throw ParseError("\(key) must be a number") }
+                return n.doubleValue
+            }
+            func short(_ key: String, _ limit: Int) throws -> String? {
+                guard let v = o[key], !(v is NSNull) else { return nil }
+                guard let s = v as? String else { throw ParseError("\(key) must be text") }
+                return s.isEmpty ? nil : String(s.prefix(limit))
+            }
+            let value = try number("value")
+            let body = try short("text", maxText)
+            if body == nil && value == nil { throw ParseError("a pill needs text or a value") }
+            return .data(DataPill(source: try text("source"), id: try text("id"), kind: try pick("kind", Kind.info), text: body,
+                                  zone: try pick("zone", Zone.center), ttl: try ttl(), open: (o["open"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                                  metric: try short("metric", 40), value: value, unit: try short("unit", 16), label: try short("label", 24),
+                                  icon: try short("icon", 8), goal: try number("goal")))
         case "pill":
             let t = try text("text")
             return .pill(source: try text("source"), id: try text("id"), kind: try pick("kind", Kind.info),
@@ -82,6 +180,17 @@ public enum Command: Equatable {
             o = ["op": "pill", "source": source, "id": id, "kind": kind.rawValue, "text": text, "zone": zone.rawValue]
             if let ttl { o["ttl"] = ttl }
             if let open { o["open"] = open }
+        case let .data(d):
+            o = ["op": "pill", "source": d.source, "id": d.id, "kind": d.kind.rawValue, "zone": d.zone.rawValue]
+            if let v = d.text { o["text"] = v }
+            if let v = d.ttl { o["ttl"] = v }
+            if let v = d.open { o["open"] = v }
+            if let v = d.metric { o["metric"] = v }
+            if let v = d.value { o["value"] = v }
+            if let v = d.unit { o["unit"] = v }
+            if let v = d.label { o["label"] = v }
+            if let v = d.icon { o["icon"] = v }
+            if let v = d.goal { o["goal"] = v }
         case let .unpill(source, id):
             o = ["op": "pill_rm", "source": source, "id": id]
         case let .clear(source):
