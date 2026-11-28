@@ -36,7 +36,13 @@ glowline strip idle --source build
 glowline pill add --source build --id api --kind working --text "recipe-api"
 glowline pill add --source build --id api --kind done --text "recipe-api finished"
 glowline pill add --source stats --id steps --zone left --text "6,240 steps"
+glowline pill add --source stats --id battery --value 82 --unit % --label battery --zone right
 glowline pill rm --source build --id api
+glowline pills list
+glowline pills disable health/energy
+glowline pills move stats/battery --zone left --position 1
+glowline rules add --file my-rules.json --owner myapp
+glowline rules remove --owner myapp
 glowline clear --source build
 glowline status
 glowline demo
@@ -61,6 +67,7 @@ Send one JSON object per line. Unknown fields are ignored.
 ```
 {"op":"strip","source":"S","effect":"idle|working|rainbow|needs|blocked|critical|done"}
 {"op":"pill","source":"S","id":"ID","kind":"working|needs|blocked|critical|done|info|magenta|violet","text":"...","zone":"left|center|right","ttl":0,"open":"https://example.com"}
+{"op":"pill","source":"S","id":"ID","metric":"steps","value":6240,"unit":"steps","label":"steps","icon":"...","goal":8000,"zone":"left"}
 {"op":"pill_rm","source":"S","id":"ID"}
 {"op":"clear","source":"S"}
 {"op":"status"}
@@ -68,8 +75,9 @@ Send one JSON object per line. Unknown fields are ignored.
 
 - `strip` sets the effect for one source. `idle` clears it. An optional `ttl` in seconds is accepted here too.
 - `pill` adds or replaces the pill with that `source` and `id`. `kind` defaults to `info`, `zone` to `center`. `ttl` is in seconds and `0` means until removed. Text is cut at 80 characters. `open` is stored and reported by `status`; clicking a pill is not built yet.
+- A pill with a `value` is a measured pill. `metric` is the stable name rules match on (it defaults to the `id`), `unit` and `label` describe the number, `icon` is an emoji or a few characters drawn in front, and `goal` is the target for that number. `text` may be left out: it is then made from the value and the label, such as `6,240 STEPS`. All of these fields are optional, and messages without them behave exactly as before.
 - `clear` removes that source's pills and effect.
-- `status` answers with one line: `version`, the winning `effect`, and each source with its effect and pills.
+- `status` answers with one line: `version`, the winning `effect`, each source with its effect and pills, `pills` (every pill Glowline knows, with its zone, position and switch), `shown` (what is on the bar after your rules) and `goals`.
 - A valid `strip`, `pill`, `pill_rm` or `clear` gets no reply. An unknown op or a malformed message gets one line: `{"ok":false,"error":"..."}`.
 - State outlives the connection. Send and disconnect; things stay until `pill_rm`, `clear`, a `ttl`, or the app quitting.
 - A `done` effect ends by itself after 4 seconds and a `done` pill after 6, unless you give a `ttl`.
@@ -84,6 +92,36 @@ glowline pill rm --source ci --id tests
 ```
 
 Messages from another device, such as a phone, need something on this Mac that receives them and posts to the socket. Glowline does not listen on the network.
+
+## Measured pills from your app
+
+An app that reports a number should send it as a measured pill and let the person at the Mac decide how it is judged:
+
+```
+{"op":"pill","source":"myapp","id":"queue","metric":"queue","value":42,"label":"queued","zone":"right"}
+```
+
+Send the same `source` and `id` again whenever the number changes. The person can then switch that pill off, move it, reorder it, or write rules on its value in Settings, without any change in your app.
+
+An app can also ship rules of its own. Put them in a file and add them under a name:
+
+```
+{
+  "owner": "myapp",
+  "rules": [
+    { "id": "queue-high", "name": "Queue is long", "source": "myapp", "metric": "queue", "atLeast": 100,
+      "action": "escalate", "setKind": "needs", "setMark": "!", "effect": "needs", "seconds": 8 }
+  ]
+}
+```
+
+`glowline rules add --file FILE` adds them, tagged with the owner, and replaces whatever that owner added before. `glowline rules remove --owner myapp` takes them all out again. Rules added this way sit after the person's own rules and can be edited or switched off in Settings like any other.
+
+## Pills
+
+**Settings > Pills** lists every pill the bar knows, grouped by zone. Each one has a switch, can be dragged to a new place inside its zone, and can be moved to another zone. Your order wins over the order things arrive in, and pills you never placed follow after the ones you did. A pill that is off is not drawn, and a built-in source whose pills are all off stops fetching.
+
+The same from a terminal: `glowline pills list`, `glowline pills enable SOURCE/ID`, `glowline pills disable SOURCE/ID`, and `glowline pills move SOURCE/ID --zone left --position 1`. The choices are stored under `pills` in `rules.json`.
 
 ## Rules
 
@@ -102,6 +140,11 @@ A rule matches on:
 - `kind` (optional): the pill kind, or for a strip effect its name
 - `contains` (optional): text inside the pill, ignoring case
 - `regex` (optional): a regular expression the pill text must match, ignoring case
+- `metric` (optional): the name of a measured pill, such as `steps`
+- `below`, `above`, `atLeast`, `atMost` (optional): comparisons with the pill's value. Use `atLeast` with `below` for a range.
+- `goalPercent` (optional): the value has reached this percent of its goal. The goal is the one sent with the pill, or else the one under `goals` in the rules file.
+- `pace` (optional): `behind` or `ahead` of the goal for the time of day, counted evenly from 08:00 to 22:00. `behind` means less than three quarters of where an even day would be.
+- `after`, `before` (optional): times of day such as `15:00` between which the rule applies
 
 and does one of:
 
@@ -113,7 +156,25 @@ and does one of:
 | `escalate` | like `restyle`, and also fires the strip `effect` (default `needs`) for `seconds` (default 10) |
 | `quiet` | pills are shown, strip effects from that source are dropped |
 
-Strip effects only match rules that have no `contains` or `regex`. For them `mute` and `quiet` both drop the effect, and the other actions leave it alone.
+`restyle` and `escalate` can also set:
+
+- `setIcon`: an emoji or short text drawn in front of the pill
+- `setMark`: a status mark at the end, such as a check mark, a warning sign or a face
+- `template`: new text, with `{value}`, `{goal}`, `{percent}`, `{label}`, `{unit}`, `{icon}` and `{text}` filled in
+
+The first matching rule decides. A rule with `"continue": true` applies and then lets the rules below it apply too; where two rules set the same thing, the earlier one wins.
+
+Glowline adds a few example rules the first time it runs. They are ordinary rules: edit them, switch them off or delete them, and they do not come back.
+
+- anything whose text contains "failed" turns red
+- steps at or above the goal get a check mark and turn green
+- fewer than 3000 steps after 15:00 get a sad face and turn amber
+- stand hours behind for the time of day get a warning sign
+- sitting for 90 minutes fires the strip
+
+The step goal starts at 8000 and the stand goal at 12. Change them in Settings > Pills or under `goals` in the file.
+
+Strip effects only match rules that have no `contains`, `regex` or value condition. For them `mute` and `quiet` both drop the effect, and the other actions leave it alone.
 
 The rules live in `~/Library/Application Support/Glowline/rules.json` (`glowline rules path` prints it; `GLOWLINE_HOME` moves the folder). Glowline writes the file when you change something in Settings, and reloads it within a second or so when you edit it by hand:
 
@@ -129,7 +190,13 @@ The rules live in `~/Library/Application Support/Glowline/rules.json` (`glowline
     { "name": "Meetings get a strip", "source": "calendar", "kind": "needs", "action": "escalate", "effect": "needs", "seconds": 20 },
     { "name": "No finished chatter", "source": "*", "kind": "done", "action": "mute" }
   ],
-  "quietHours": { "enabled": true, "start": "22:00", "end": "07:00" }
+  "quietHours": { "enabled": true, "start": "22:00", "end": "07:00" },
+  "goals": { "steps": 8000 },
+  "pills": [
+    { "source": "health", "id": "steps" },
+    { "source": "health", "id": "energy", "enabled": false },
+    { "source": "stats", "id": "battery", "zone": "left" }
+  ]
 }
 ```
 

@@ -363,7 +363,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             o["sources"] = sources
         }
         let h = health?.status ?? .off
-        var hs: [String: Any] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h.text]
+        var hs: [String: Any] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h == .off ? healthNote() : h.text]
         if h == .error, let p = health?.problem { hs["problem"] = p }
         o["health"] = hs
         o["effect"] = engine.effect(store.effects, now: Date()).rawValue
@@ -382,6 +382,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         o["known"] = known
         o["goals"] = engine.set.goals
+        let hidden = [CalendarPill.source, HealthStatus.source]
+        o["shown"] = engine.present(store.snapshot().pills, now: Date()).map { p -> [String: Any] in
+            var one: [String: Any] = ["source": p.source, "id": p.id, "kind": p.kind.rawValue, "zone": p.zone.rawValue,
+                                      "text": hidden.contains(p.source) ? "(hidden)" : p.text]
+            if let m = p.mark { one["mark"] = m }
+            if let i = p.icon { one["icon"] = i }
+            return one
+        }
         var position: [Zone: Int] = [:]
         o["pills"] = pillRows().map { r -> [String: Any] in
             position[r.zone, default: 0] += 1

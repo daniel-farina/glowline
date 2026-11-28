@@ -196,12 +196,16 @@ case "pills":
     case "move":
         let t = target()
         var set = loadRules(strict: false)
-        let now = rows.first { $0["source"] as? String == t.source && $0["id"] as? String == t.id }
-        let zone: Zone = flags["zone"].map { pick($0, "zone") } ?? Zone(rawValue: now?["zone"] as? String ?? "") ?? .center
-        let order = rows.filter { $0["zone"] as? String == zone.rawValue }.compactMap { r -> (source: String, id: String)? in
-            guard let s = r["source"] as? String, let i = r["id"] as? String else { return nil }
-            return (source: s, id: i)
+        var seen: [(source: String, id: String, zone: Zone, slot: Int, at: Int)] = []
+        for (at, r) in rows.enumerated() {
+            guard let s = r["source"] as? String, let i = r["id"] as? String else { continue }
+            let slot = set.pills.firstIndex { $0.source == s && $0.id == i }
+            let z = slot.flatMap { set.pills[$0].zone } ?? Zone(rawValue: r["zone"] as? String ?? "") ?? .center
+            seen.append((source: s, id: i, zone: z, slot: slot ?? Int.max, at: at))
         }
+        let now = seen.first { $0.source == t.source && $0.id == t.id }
+        let zone: Zone = flags["zone"].map { pick($0, "zone") } ?? now?.zone ?? .center
+        let order = seen.filter { $0.zone == zone }.sorted { ($0.slot, $0.at) < ($1.slot, $1.at) }.map { (source: $0.source, id: $0.id) }
         var index = Int.max
         if let p = flags["position"] {
             guard let n = Int(p), n >= 1 else { fail("--position counts from 1") }
