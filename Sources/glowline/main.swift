@@ -241,6 +241,8 @@ case "weather":
     }
     if let city = flags["city"] { config(.weatherCity, .text(city)) }
     if flags["city"] != nil || flags["lat"] != nil { send(Control.source(id: "weather", on: true).line) }
+case "styles":
+    print(stylesText())
 case "sources":
     guard let reply = UnixSocket.request(Paths.socket, [Command.status.line]),
           let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any],

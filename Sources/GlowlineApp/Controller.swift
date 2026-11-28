@@ -146,6 +146,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             FileHandle.standardError.write(Data("Glowline is already running\n".utf8))
             exit(0)
         }
+        BarLayout.shared.start { [weak self] in self?.render() }
         let s = Server(path: path) { [weak self] line in self?.handle(line) }
         guard s.start() else {
             FileHandle.standardError.write(Data("cannot listen on \(path)\n".utf8))
@@ -228,7 +229,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for b in bars {
             b.setHidden(paused)
             if key != drawn { b.strip(effect, reduced: r, extra: CGFloat(settings.thickness - 1)) }
-            b.pills(pills, reduced: r)
+            b.placedPills(pills, reduced: r)
         }
         drawn = key
     }
@@ -443,6 +444,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func handle(_ line: String) -> String? {
+        LooksStore.shared.note(line)
         do {
             if let c = try Control.parse(line) { return control(c) }
             let c = try Command.parse(line)

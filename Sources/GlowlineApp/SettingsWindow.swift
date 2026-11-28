@@ -212,6 +212,8 @@ struct SettingsView: View {
             RulesTab(model: model).tabItem { Label("Rules", systemImage: "list.bullet.rectangle") }.tag("rules")
             QuietTab(model: model).tabItem { Label("Quiet hours", systemImage: "moon") }.tag("quiet")
             AppearanceTab(model: model).tabItem { Label("Appearance", systemImage: "paintbrush") }.tag("appearance")
+            AnimationSettingsView().tabItem { Label("Animations", systemImage: "sparkles") }.tag("animations")
+            LayoutSettingsView().tabItem { Label("Layout", systemImage: "rectangle.3.group") }.tag("layout")
         }
         .padding(16)
         .frame(width: 760, height: 540)
