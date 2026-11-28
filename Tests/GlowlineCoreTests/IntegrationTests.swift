@@ -43,7 +43,7 @@ final class IntegrationTests: XCTestCase {
         let many = Reading(id: "steps", label: "STEPS", value: 9000, text: "9,000", unit: "steps")
         let p = shown([many], now: at(11))["steps"]
         XCTAssertEqual(p?.kind, .done)
-        XCTAssertEqual(p?.mark, "\u{2713}")
+        XCTAssertEqual(p?.mark, "checkmark.circle.fill")
     }
 
     func testStandBehindGetsAWarningAndOtherValuesStayAsSent() {
@@ -51,7 +51,7 @@ final class IntegrationTests: XCTestCase {
         let sleep = Reading(id: "sleep", label: "SLEEP", value: 431, text: "7H 11M", unit: "min", icon: "Z")
         let heart = Reading(id: "restingHeart", label: "RESTING BPM", value: 58, text: "58", unit: "bpm")
         let pills = shown([stand, sleep, heart], now: at(20))
-        XCTAssertEqual(pills["stand"]?.mark, "\u{26A0}\u{FE0F}")
+        XCTAssertEqual(pills["stand"]?.mark, "exclamationmark.triangle.fill")
         XCTAssertEqual(pills["sleep"]?.kind, .info)
         XCTAssertNil(pills["sleep"]?.mark)
         XCTAssertTrue(pills["sleep"]?.text.contains("7H 11M") ?? false)

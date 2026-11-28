@@ -55,7 +55,7 @@ public extension Pill {
         case .full:
             return self
         case .compact:
-            let short = PillText.compact(body, keepWord: sign == nil)
+            let short = PillText.compact(body.replacingOccurrences(of: Pill.iconSlot, with: sign ?? ""), keepWord: sign == nil)
             q.text = short == sign ? short : Pill.compose(icon: sign, body: short, mark: mark)
         case .icon:
             q.text = sign ?? ""

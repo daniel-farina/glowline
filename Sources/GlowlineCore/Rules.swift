@@ -199,17 +199,19 @@ public struct PillPrefs: Codable, Equatable, Sendable {
     public var zone: Zone?
     public var form: PillForm?
     public var mutedUntil: Double?
+    public var icon: String?
 
-    public init(source: String, id: String, enabled: Bool = true, zone: Zone? = nil, form: PillForm? = nil, mutedUntil: Double? = nil) {
+    public init(source: String, id: String, enabled: Bool = true, zone: Zone? = nil, form: PillForm? = nil, mutedUntil: Double? = nil, icon: String? = nil) {
         self.source = source
         self.id = id
         self.enabled = enabled
         self.zone = zone
         self.form = form
         self.mutedUntil = mutedUntil
+        self.icon = icon
     }
 
-    enum CodingKeys: String, CodingKey { case source, id, enabled, zone, form, mutedUntil }
+    enum CodingKeys: String, CodingKey { case source, id, enabled, zone, form, mutedUntil, icon }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -219,6 +221,7 @@ public struct PillPrefs: Codable, Equatable, Sendable {
         zone = try c.decodeIfPresent(Zone.self, forKey: .zone)
         form = try c.decodeIfPresent(PillForm.self, forKey: .form)
         mutedUntil = try c.decodeIfPresent(Double.self, forKey: .mutedUntil)
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
     }
 
     public var key: String { Pill.key(source, id) }
@@ -405,17 +408,33 @@ extension RuleSet {
 
     public static let examples: [Rule] = [
         Rule(id: "example.failed", name: "Example: anything that failed turns red", contains: "failed", action: .restyle, setKind: .blocked),
-        Rule(id: "example.steps-goal", name: "Example: step goal reached", metric: "steps", goalPercent: 100, action: .restyle, setKind: .done, setMark: "\u{2713}"),
+        Rule(id: "example.steps-goal", name: "Example: step goal reached", metric: "steps", goalPercent: 100, action: .restyle, setKind: .done, setMark: "checkmark.circle.fill"),
         Rule(id: "example.steps-low", name: "Example: few steps by mid afternoon", metric: "steps", below: 3000, after: "15:00", action: .restyle,
-             setKind: .needs, setMark: "\u{2639}\u{FE0F}"),
+             setKind: .needs, setMark: "arrow.down.circle.fill"),
         Rule(id: "example.stand-behind", name: "Example: stand hours behind for the time of day", metric: "stand", pace: .behind, action: .restyle,
-             setMark: "\u{26A0}\u{FE0F}"),
+             setMark: "exclamationmark.triangle.fill"),
         Rule(id: "example.sitting-long", name: "Example: sitting for 90 minutes", source: "sitting", metric: "sitting", atLeast: 90, action: .escalate,
              setKind: .blocked, effect: .needs, seconds: 10),
     ]
 
+    public static let emojiMarks: [String: String] = [
+        "example.steps-goal": "\u{2713}",
+        "example.steps-low": "\u{2639}\u{FE0F}",
+        "example.stand-behind": "\u{26A0}\u{FE0F}",
+    ]
+
     public mutating func seed() -> Bool {
         var changed = false
+        if !seeded.contains("symbols") {
+            for ex in RuleSet.examples {
+                guard let old = RuleSet.emojiMarks[ex.id], let i = rules.firstIndex(where: { $0.id == ex.id }) else { continue }
+                var before = ex
+                before.setMark = old
+                if rules[i] == before { rules[i] = ex }
+            }
+            seeded.append("symbols")
+            changed = true
+        }
         for ex in RuleSet.examples where !seeded.contains(ex.id) {
             if !rules.contains(where: { $0.id == ex.id }) { rules.append(ex) }
             seeded.append(ex.id)
@@ -454,6 +473,10 @@ extension RuleSet {
 
     public mutating func setPill(source: String, id: String, form: PillForm?) {
         edit(source, id) { $0.form = form }
+    }
+
+    public mutating func setPill(source: String, id: String, icon: String?) {
+        edit(source, id) { $0.icon = icon.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     public mutating func mutePill(source: String, id: String, until: Date?) {
@@ -666,18 +689,21 @@ public struct Engine {
             var q = p
             q.kind = styled.compactMap(\.setKind).first ?? p.kind
             q.zone = prefs?.zone ?? styled.compactMap(\.setZone).first ?? (Engine.exempt(p.source) ? nil : set.sources[p.source]?.zone) ?? p.zone
-            q.icon = styled.compactMap(\.setIcon).first { !$0.isEmpty } ?? p.icon
+            let picked = prefs?.icon.flatMap { $0.isEmpty ? nil : $0 } ?? styled.compactMap(\.setIcon).first { !$0.isEmpty }
+            q.chosen = picked
+            q.icon = picked ?? p.icon
             q.mark = styled.compactMap(\.setMark).first { !$0.isEmpty }
             q.goal = goal(f)
             var body = p.body
             var whole = false
             if let t = styled.compactMap(\.template).first(where: { !$0.isEmpty }) {
                 whole = t.contains("{icon}")
-                body = Metric.fill(t, value: p.value, goal: q.goal, unit: p.unit, label: p.label, icon: q.icon, text: p.body)
+                body = Metric.fill(t, value: p.value, goal: q.goal, unit: p.unit, label: p.label, icon: whole ? Pill.iconSlot : q.icon, text: p.body)
             }
             q.body = body
             q.pinned = prefs?.form
-            q.text = Pill.compose(icon: whole ? nil : q.icon, body: body, mark: q.mark)
+            let said = Icons.plain(q.icon)
+            q.text = Pill.compose(icon: whole ? nil : said, body: body.replacingOccurrences(of: Pill.iconSlot, with: said ?? ""), mark: Icons.plain(q.mark))
             out.append((slot ?? Int.max, arrival, q))
         }
         return out.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)

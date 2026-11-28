@@ -17,6 +17,9 @@ public struct Pill: Equatable {
     public var mark: String?
     public var body: String
     public var pinned: PillForm?
+    public var chosen: String?
+
+    public static let iconSlot = "\u{1f}icon"
 
     public init(source: String, id: String, kind: Kind, text: String, zone: Zone, open: String? = nil, expires: Date? = nil,
                 metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil,
