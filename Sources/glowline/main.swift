@@ -28,6 +28,7 @@ glowline: drive the Glowline strip and pills
   glowline pills enable SOURCE/ID
   glowline pills disable SOURCE/ID
   glowline pills move SOURCE/ID [--zone ZONE] [--position N]
+  glowline pills show --all
       position counts from 1 inside the zone; without it the pill goes to the end
   glowline rules list | path | check
   glowline rules add --file FILE [--owner NAME]
@@ -98,7 +99,9 @@ while !args.isEmpty {
         print(usage)
         exit(0)
     }
-    if a.hasPrefix("--") {
+    if a == "--all" {
+        flags["all"] = "1"
+    } else if a.hasPrefix("--") {
         guard !args.isEmpty else { fail("\(a) needs a value") }
         flags[String(a.dropFirst(2))] = args.removeFirst()
     } else {
@@ -280,6 +283,12 @@ case "pills":
             let shown = r["live"] as? Bool == true ? "on the bar" : "not on the bar"
             print("\(on)  \(zone)  \(r["position"] as? Int ?? 0)  \(name.padding(toLength: 28, withPad: " ", startingAt: 0))  \(shown)")
         }
+    case "show":
+        guard words.count == 2, flags["all"] != nil else { fail(usage) }
+        var set = loadRules(strict: false)
+        let n = set.showAll()
+        if n > 0 { saveRules(set) }
+        print(n == 0 ? "nothing was hidden or muted" : "brought back \(n) hidden or muted pills and sources")
     case "enable", "disable":
         let t = target()
         var set = loadRules(strict: false)

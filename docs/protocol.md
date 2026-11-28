@@ -14,8 +14,9 @@ Send one JSON object per line. Unknown fields are ignored.
 ```
 
 - `strip` sets the effect for one source. `idle` clears it. An optional `ttl` in seconds is accepted here too.
-- `pill` adds or replaces the pill with that `source` and `id`. `kind` defaults to `info`, `zone` to `center`. `ttl` is in seconds and `0` means until removed. Text is cut at 80 characters. `open` is stored and reported by `status`; clicking a pill is not built yet.
+- `pill` adds or replaces the pill with that `source` and `id`. `kind` defaults to `info`, `zone` to `center`. `ttl` is in seconds and `0` means until removed. Text is cut at 80 characters. `open` is what a click on the pill opens: an `http` or `https` address, or an app's own scheme such as `myapp://build/7`. `file:`, `javascript:`, `data:`, `ssh:` and similar schemes are refused, and nothing is ever run as a command.
 - A pill with a `value` is a measured pill. `metric` is the stable name rules match on (it defaults to the `id`), `unit` and `label` describe the number, `icon` is an emoji or a few characters drawn in front, and `goal` is the target for that number. `text` may be left out: it is then made from the value and the label, such as `6,240 STEPS`. All of these fields are optional, and messages without them behave exactly as before.
+- `actions` on a pill is an optional list of up to four extra choices, shown at the top of the pill's right click menu: `"actions":[{"title":"Approve","open":"myapp://approve/7"},{"title":"Logs","open":"https://example.com/7"}]`. Each needs a `title` (cut at 40 characters) and an `open` that follows the same rules as the pill's own. Entries that break the rules are dropped, and sending the pill again without `actions` removes them.
 - `clear` removes that source's pills and effect.
 - `status` answers with one line: `version`, the winning `effect`, each source with its effect and pills, `pills` (every pill Glowline knows, with its zone, position and switch), `shown` (what is on the bar after your rules) and `goals`.
 - Three more ops change settings instead of posting: `{"op":"focus","action":"start|rest|pause|resume|cancel","minutes":25}`, `{"op":"source","id":"battery","on":true}` and `{"op":"config","key":"clockZones","value":["Asia/Tokyo"]}` (keys: `clockZones`, `clockTwelveHour`, `weatherCity`, `weatherLatitude`, `weatherLongitude`, `weatherFahrenheit`; `null` clears one). The command line uses these.
@@ -56,3 +57,13 @@ An app can also ship rules of its own. Put them in a file and add them under a n
 
 `glowline rules add --file FILE` adds them, tagged with the owner, and replaces whatever that owner added before. `glowline rules remove --owner myapp` takes them all out again. Rules added this way sit after the person's own rules and can be edited or switched off in Settings like any other.
 
+
+## Clicking a pill
+
+Pills take clicks; the strip, the glow and every empty part of the bar never do. Each pill gets a small window of its own, exactly its size, and the layer everything is drawn in ignores the mouse, so a click beside a pill always lands on the menu bar or the window below.
+
+- **Click** opens the pill's `open`. Without one: a calendar pill opens Calendar, the focus timer pauses or resumes, and any other pill opens Settings, Pills with that pill marked.
+- **Hover** shows the full text, the source and id, and when it last changed.
+- **Right click** (or Control click) shows your `actions` first, then Hide This Pill, Hide Everything from that source, Mute for 1 Hour, Move to Left, Center or Right, and Show as Automatic, Full, Compact or Icon. These are saved in `rules.json` under `pills` (`enabled`, `zone`, `form`, `mutedUntil`), so they also show in Settings, Pills.
+- `glowline pills show --all` brings back every hidden and muted pill, and every source hidden through the rules file. A built in source switched off from the menu is switched back on in Settings, Sources.
+- Settings, Appearance, "Pills are clickable" turns all of this off and makes the whole bar ignore the mouse again.

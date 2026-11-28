@@ -260,7 +260,11 @@ final class LayoutTests: XCTestCase {
     }
 
     func testCompactText() {
-        XCTAssertEqual(PillText.compact("8,723 STEPS"), "8,723")
+        XCTAssertEqual(PillText.compact("8,723 STEPS"), "8,723 STEPS")
+        XCTAssertEqual(PillText.compact("8,723 STEPS", keepWord: false), "8,723")
+        XCTAssertEqual(PillText.compact("9 STAND HR"), "9 STAND")
+        XCTAssertEqual(PillText.compact("9 STAND HR", keepWord: false), "9")
+        XCTAssertEqual(PillText.compact("3.5 MI", keepWord: false), "3.5 MI")
         XCTAssertEqual(PillText.compact("3.5 MI"), "3.5 MI")
         XCTAssertEqual(PillText.compact("STANDUP IN 12 MIN"), "12 MIN")
         XCTAssertEqual(PillText.compact("FOCUS 18:42"), "18:42")
@@ -278,13 +282,83 @@ final class LayoutTests: XCTestCase {
         store.apply(.pill(source: "health", id: "steps", kind: .info, text: "8,723 STEPS", zone: .left, ttl: nil, open: nil), now: Date())
         let p = store.snapshot().pills[0]
         XCTAssertEqual(p.shown(as: .full), p)
-        XCTAssertEqual(p.shown(as: .compact).text, "8,723")
+        XCTAssertEqual(p.shown(as: .compact).text, "8,723 STEPS")
         XCTAssertEqual(p.shown(as: .compact).key, p.key)
         XCTAssertEqual(Pill.more(3, zone: .left, urgent: false).text, "+3")
         XCTAssertEqual(Pill.more(1, zone: .center, urgent: true).kind, .needs)
         XCTAssertTrue(Kind.blocked.urgent)
         XCTAssertFalse(Kind.working.urgent)
         XCTAssertGreaterThan(Kind.working.layoutPriority, Kind.info.layoutPriority)
+    }
+
+    func testCompactKeepsTheIconNextToTheValue() {
+        let store = Store()
+        store.apply(.data(DataPill(source: "health", id: "steps", zone: .left, metric: "steps", value: 8412, label: "steps", icon: "S")), now: Date())
+        store.apply(.data(DataPill(source: "health", id: "stand", text: "9 STAND HR", zone: .left, metric: "stand", value: 9, icon: "H")), now: Date())
+        var set = RuleSet()
+        set.rules = [Rule(id: "goal", name: "", source: "health", metric: "steps", atLeast: 8000, action: .restyle, setMark: "OK")]
+        let shown = Engine(set).present(store.snapshot().pills)
+        let steps = shown[0], stand = shown[1]
+        XCTAssertEqual(steps.text, "S " + Metric.number(8412) + " STEPS OK")
+        XCTAssertEqual(steps.shown(as: .compact).text, "S " + Metric.number(8412) + " OK")
+        XCTAssertEqual(steps.shown(as: .icon).text, "S")
+        XCTAssertEqual(stand.shown(as: .compact).text, "H 9")
+        XCTAssertEqual(steps.shown(as: .compact).icon, "S")
+        XCTAssertEqual(steps.shown(as: .compact).open, steps.open)
+    }
+
+    func testWideDisplayWithTwoFullSideGroupsKeepsEveryLabel() {
+        let left = (0..<8).map { pill("l\($0)", .left, 120) }
+        let right = (0..<7).map { pill("r\($0)", .right, 115) }
+        let input = LayoutInput(width: 3008, occupied: [Span(0, 270), Span(2260, 3008)], pills: left + right)
+        let r = LayoutEngine.layout(input)
+        XCTAssertEqual(r.placements.count, 15)
+        XCTAssertTrue(r.placements.allSatisfy { $0.form == .full })
+        XCTAssertTrue(r.more.isEmpty)
+        XCTAssertEqual(r.placement("l0")?.x, 280)
+        XCTAssertEqual(r.placements.last.map { $0.x + $0.width }, 2250)
+        assertClear(r, input)
+        assertAccounted(r, input)
+    }
+
+    func testOnlyAsManyPillsLoseTheirLabelAsNeeded() {
+        let left = (0..<8).map { pill("l\($0)", .left, 150) }
+        let right = (0..<7).map { pill("r\($0)", .right, 150) }
+        let input = LayoutInput(width: 3008, occupied: [Span(0, 560), Span(2260, 3008)], pills: left + right)
+        let r = LayoutEngine.layout(input)
+        XCTAssertEqual(r.placements.count, 15)
+        let full = r.placements.filter { $0.form == .full }.count
+        let compact = r.placements.filter { $0.form == .compact }.count
+        XCTAssertEqual(full + compact, 15)
+        XCTAssertGreaterThan(full, 0)
+        XCTAssertGreaterThan(compact, 0)
+        let needed = 15 * 150 + 4 * 13 + 8
+        let room = 2250 - 570
+        XCTAssertEqual(compact, Int((Double(needed - room) / 60).rounded(.up)))
+        assertClear(r, input)
+    }
+
+    func testLowPriorityLosesItsLabelBeforeUrgentAndAgents() {
+        let pills = [pill("info", .left, 150), pill("agent", .left, 150, priority: 2), pill("needs", .left, 150, urgent: true, priority: 3)]
+        let input = LayoutInput(width: 3008, occupied: [Span(0, 400), Span(420 + 400, 3008)], pills: pills)
+        let r = LayoutEngine.layout(input)
+        XCTAssertEqual(r.placement("info")?.form, .compact)
+        XCTAssertEqual(r.placement("agent")?.form, .full)
+        XCTAssertEqual(r.placement("needs")?.form, .full)
+    }
+
+    func testAPinnedFormIsKept() {
+        var a = pill("a", .left, 150)
+        a.pinned = .icon
+        var b = pill("b", .left, 150)
+        b.pinned = .full
+        let roomy = LayoutEngine.layout(LayoutInput(width: 3008, occupied: [Span(0, 270), Span(2260, 3008)], pills: [a, b, pill("c", .left, 150)]))
+        XCTAssertEqual(roomy.placement("a")?.form, .icon)
+        XCTAssertEqual(roomy.placement("a")?.width, 30)
+        XCTAssertEqual(roomy.placement("c")?.form, .full)
+        let tight = LayoutEngine.layout(LayoutInput(width: 3008, occupied: [Span(0, 400), Span(420 + 290, 3008)], pills: [a, b, pill("c", .left, 150)]))
+        XCTAssertEqual(tight.placement("b")?.form, .full)
+        XCTAssertEqual(tight.placement("c")?.form, .compact)
     }
 
     func testMenuEstimateMatchesMeasuredPadding() {

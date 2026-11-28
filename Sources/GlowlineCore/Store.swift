@@ -16,6 +16,7 @@ public struct Pill: Equatable {
     public var goal: Double?
     public var mark: String?
     public var body: String
+    public var pinned: PillForm?
 
     public init(source: String, id: String, kind: Kind, text: String, zone: Zone, open: String? = nil, expires: Date? = nil,
                 metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil,

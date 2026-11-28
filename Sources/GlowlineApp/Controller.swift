@@ -8,7 +8,7 @@ final class Settings {
     }()
 
     init() {
-        d.register(defaults: ["thickness": 1, "sittingEnabled": true, "followSystemMotion": true, "sitMinutes": 60, "breakMinutes": 5])
+        d.register(defaults: ["thickness": 1, "sittingEnabled": true, "followSystemMotion": true, "sitMinutes": 60, "breakMinutes": 5, "pillsClickable": true])
     }
 
     var paused: Bool {
@@ -38,6 +38,10 @@ final class Settings {
     var healthEnabled: Bool {
         get { d.bool(forKey: "healthEnabled") }
         set { d.set(newValue, forKey: "healthEnabled") }
+    }
+    var clickable: Bool {
+        get { d.bool(forKey: "pillsClickable") }
+        set { d.set(newValue, forKey: "pillsClickable") }
     }
     var knownSources: [String] {
         get { d.stringArray(forKey: "knownSources") ?? [] }
@@ -132,6 +136,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var registered: [String: Registered] = [:]
     var registeredOrder: [String] = []
     var focus: FocusTimerSource?
+    var updated: [String: Date] = [:]
+    var pillActions: [String: [PillAction]] = [:]
+    var menuActions: [MenuAction] = []
     var demoRun = 0
     var ticks = 0
     var signals: [DispatchSourceSignal] = []
@@ -168,6 +175,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             known[Pill.key(source, id)] = k
         }
         model.controller = self
+        wireClicks()
         loadRules()
         build()
         menu()
@@ -201,7 +209,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 
     func build() {
-        bars.forEach { $0.window.close() }
+        bars.forEach { $0.closeAll() }
         bars = NSScreen.screens.map { Bar(screen: $0) }
         drawn = nil
         render()
@@ -229,7 +237,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for b in bars {
             b.setHidden(paused)
             if key != drawn { b.strip(effect, reduced: r, extra: CGFloat(settings.thickness - 1)) }
-            b.placedPills(pills, reduced: r)
+            b.pills(pills, reduced: r)
         }
         drawn = key
     }
@@ -240,6 +248,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log.note(note ?? command, now: now)
         if log.entries.count != before { settings.knownSources = log.names }
         remember(command)
+        switch command {
+        case let .pill(source, id, _, _, _, _, _): updated[Pill.key(source, id)] = now
+        case let .data(d): updated[Pill.key(d.source, d.id)] = now
+        default: break
+        }
         engine.route(command, now: now).forEach { store.apply($0, now: now) }
         if window.visible { syncModel() }
     }
@@ -445,6 +458,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func handle(_ line: String) -> String? {
         LooksStore.shared.note(line)
+        noteActions(line)
         do {
             if let c = try Control.parse(line) { return control(c) }
             let c = try Command.parse(line)
@@ -480,6 +494,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         o["paused"] = settings.paused
         o["reducedMotion"] = reduced
         o["thickness"] = settings.thickness
+        o["clickable"] = settings.clickable
+        o["hitAreas"] = bars.reduce(0) { $0 + $1.hits.count }
         o["quietNow"] = engine.set.quietHours.active(at: Date())
         o["rulesFile"] = Paths.rules
         if let rulesError { o["rulesError"] = rulesError }
@@ -505,6 +521,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             var one: [String: Any] = ["source": p.source, "id": p.id, "kind": p.kind.rawValue, "zone": p.zone.rawValue,
                                       "text": hidden.contains(p.source) ? "(hidden)" : p.text]
             if let m = p.mark { one["mark"] = m }
+            if let v = p.open { one["open"] = v }
+            if let f = p.pinned { one["form"] = f.rawValue }
+            if let a = pillActions[p.key] { one["actions"] = a.map(\.title) }
             if let i = p.icon { one["icon"] = i }
             return one
         }
@@ -787,7 +806,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let tab {
             let parts = tab.split(separator: ":", maxSplits: 1).map(String.init)
             model.tab = parts[0]
-            if parts.count == 2 { model.selected = parts[1] }
+            if parts.count == 2 {
+                if parts[0] == "pills" { model.focusPill = parts[1] } else { model.selected = parts[1] }
+            }
         }
         window.show(model)
     }
@@ -821,6 +842,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Follow system Reduce Motion", #selector(toggleFollow), on: settings.followSystemMotion)
         add("Sitting reminder", #selector(toggleSitting), on: settings.sittingEnabled)
         add("Health from iPhone", #selector(toggleHealth), on: settings.healthEnabled)
+        add("Pills are clickable", #selector(toggleClickable), on: settings.clickable)
         m.addItem(.separator())
         add("Strip thickness 1", #selector(setThickness(_:)), on: settings.thickness == 1, tag: 1)
         add("Strip thickness 2", #selector(setThickness(_:)), on: settings.thickness == 2, tag: 2)
@@ -867,6 +889,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleSitting() { setSitting(!settings.sittingEnabled) }
 
     @objc func toggleHealth() { setHealth(!settings.healthEnabled) }
+
+    @objc func toggleClickable() { setClickable(!settings.clickable) }
 
     @objc func setThickness(_ sender: NSMenuItem) { setThickness(to: sender.tag) }
 
