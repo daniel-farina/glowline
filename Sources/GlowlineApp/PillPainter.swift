@@ -5,11 +5,40 @@ import QuartzCore
 struct PillPainter {
     let scale: CGFloat
 
-    func make(text given: NSAttributedString, color c: CGColor, side: Bool, height h: CGFloat, look: PillLook, reduced: Bool, seed: Int) -> CALayer {
+    static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
+
+    func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
+
+    func make(_ p: Pill, form: PillForm, icons: IconSet, height h: CGFloat, look: PillLook, reduced: Bool) -> CALayer {
+        let d = p.display(as: form, icons: icons)
+        let str = NSAttributedString(string: d.text.uppercased(), attributes: [.font: PillPainter.font, .foregroundColor: NSColor(white: 0.96, alpha: 1), .kern: 0.6])
+        return make(text: str, color: tint(p.kind), side: p.zone != .center, height: h, look: look, reduced: reduced, seed: p.text.count,
+                    leading: d.leading, trailing: d.trailing)
+    }
+
+    func make(text given: NSAttributedString, color c: CGColor, side: Bool, height h: CGFloat, look: PillLook, reduced: Bool, seed: Int,
+              leading: IconSpec? = nil, trailing: IconSpec? = nil) -> CALayer {
         let style = look.style
         let capsule = style == "neon" || style == "solid" || style == "glass"
-        let hasDot = style != "terminal"
         let str = NSMutableAttributedString(attributedString: given)
+        let plain: [NSAttributedString.Key: Any] = given.length > 0 ? given.attributes(at: 0, effectiveRange: nil)
+            : [.font: PillPainter.font, .foregroundColor: NSColor(white: 0.96, alpha: 1), .kern: 0.6]
+        let inkTone = style == "solid" ? rgb(12, 12, 16) : (c == tint(.info) ? rgb(208, 208, 220) : c)
+        var head: IconArt?
+        var tail: IconArt?
+        if let leading {
+            head = IconPainter.art(leading, color: inkTone, scale: scale, inner: style == "solid" ? c : nil)
+            if head == nil, let n = IconPainter.spoken(leading) {
+                str.insert(NSAttributedString(string: n + (str.length > 0 ? " " : ""), attributes: plain), at: 0)
+            }
+        }
+        if let trailing {
+            tail = IconPainter.art(trailing, color: inkTone, scale: scale, pointSize: IconPainter.pointSize - 1, inner: style == "solid" ? c : nil)
+            if tail == nil, let n = IconPainter.spoken(trailing) {
+                str.append(NSAttributedString(string: (str.length > 0 ? " " : "") + n, attributes: plain))
+            }
+        }
+        let hasDot = style != "terminal" && head == nil
         let whole = NSRange(location: 0, length: str.length)
         if style == "solid" {
             str.addAttribute(.foregroundColor, value: NSColor(white: 0.05, alpha: 1), range: whole)
@@ -20,12 +49,17 @@ struct PillPainter {
             str.insert(NSAttributedString(string: "[ ", attributes: mark), at: 0)
             str.append(NSAttributedString(string: " ]", attributes: mark))
         }
-        let tw = ceil(str.size().width) + 2
+        let worded = str.length > 0
+        let tw = worded ? ceil(str.size().width) + 2 : 0
         let th = ceil(str.size().height)
         let dotX: CGFloat = capsule ? 11 : 4
-        let lead: CGFloat = hasDot ? dotX + 6 + 8 : (capsule ? 12 : 4)
-        let trail: CGFloat = capsule ? 12 : 4
-        let w = lead + tw + trail
+        let iconX: CGFloat = capsule ? 10 : 4
+        let iconW = head.map { $0.align.width } ?? 0
+        let markW = tail.map { $0.align.width } ?? 0
+        let lead: CGFloat = head != nil ? iconX + iconW + (worded ? 6 : 0) : (hasDot ? dotX + 6 + 8 : (capsule ? 12 : 4))
+        let markGap: CGFloat = tail != nil ? (worded || head != nil ? 5 : 0) : 0
+        let trail: CGFloat = capsule ? (worded || tail != nil ? 12 : 10) : 4
+        let w = ((lead + tw + markGap + markW + trail) * scale).rounded(.up) / scale
         let l = CALayer()
         l.anchorPoint = .zero
         l.bounds = CGRect(x: 0, y: 0, width: w, height: h)
@@ -86,9 +120,27 @@ struct PillPainter {
         let t = CATextLayer()
         t.string = str
         t.contentsScale = scale
-        t.frame = CGRect(x: lead, y: (h - th) / 2, width: tw, height: th)
-        l.addSublayer(t)
-        attend(l, clip: clip, dot: dot, color: c, rest: rest, look: look, capsule: capsule, reduced: reduced, seed: seed)
+        let textY = snap((h - th) / 2)
+        t.frame = CGRect(x: snap(lead), y: textY, width: tw, height: th)
+        if worded { l.addSublayer(t) }
+        let f = PillPainter.font
+        let middle = worded ? textY + th - f.ascender + f.capHeight / 2 : h / 2
+        func seat(_ art: IconArt, x: CGFloat) -> CALayer {
+            let il = IconPainter.layer(art, scale: scale)
+            il.position = CGPoint(x: snap(x - art.align.minX), y: snap(middle - art.align.midY))
+            if style == "neon" || style == "minimal" || style == "terminal" {
+                il.shadowColor = c
+                il.shadowOffset = .zero
+                il.shadowRadius = 3
+                il.shadowOpacity = side ? 0.45 : 0.8
+            }
+            l.addSublayer(il)
+            return il
+        }
+        var mark = dot
+        if let head { mark = seat(head, x: iconX) }
+        if let tail { _ = seat(tail, x: lead + tw + markGap) }
+        attend(l, clip: clip, dot: mark, color: c, rest: rest, look: look, capsule: capsule, reduced: reduced, seed: seed)
         return l
     }
 

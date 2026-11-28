@@ -34,6 +34,9 @@ glowline: drive the Glowline strip and pills
   glowline rules add --file FILE [--owner NAME]
       adds the rules in FILE, tagged with the owner, replacing that owner's earlier rules
   glowline rules remove --owner NAME
+  glowline icons [SEARCH] | --set symbols|emoji|none
+      lists icon names for pills; any SF Symbol name works, and --set picks what the bar draws
+  glowline pills icon SOURCE/ID NAME | default
   glowline styles
       lists the strip and pill styles you can choose in Settings, Animations
   glowline status
@@ -248,6 +251,14 @@ case "weather":
     if flags["city"] != nil || flags["lat"] != nil { send(Control.source(id: "weather", on: true).line) }
 case "styles":
     print(stylesText())
+case "icons":
+    if let pick = flags["set"] {
+        let line = Control.config(key: Control.Key.iconSet.rawValue, value: .text(pick)).line
+        do { _ = try Control.parse(line) } catch { fail("\(error)") }
+        send(line)
+    } else {
+        print(Icons.text(words.count > 1 ? words[1...].joined(separator: " ") : nil))
+    }
 case "sources":
     guard let reply = UnixSocket.request(Paths.socket, [Command.status.line]),
           let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any],
@@ -289,6 +300,13 @@ case "pills":
         let n = set.showAll()
         if n > 0 { saveRules(set) }
         print(n == 0 ? "nothing was hidden or muted" : "brought back \(n) hidden or muted pills and sources")
+    case "icon":
+        guard words.count == 4 else { fail(usage) }
+        let parts = words[2].split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { fail(usage) }
+        var set = loadRules(strict: false)
+        set.setPill(source: parts[0], id: parts[1], icon: words[3] == "default" ? nil : words[3])
+        saveRules(set)
     case "enable", "disable":
         let t = target()
         var set = loadRules(strict: false)
