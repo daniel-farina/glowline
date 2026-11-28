@@ -383,6 +383,7 @@ struct ChartView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .frame(maxWidth: .infinity)
     }
 
     private func numericChart(_ items: [ChartBar]) -> some View {

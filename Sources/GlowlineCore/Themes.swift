@@ -15,8 +15,12 @@ public struct ThemePreset: Equatable, Identifiable, Sendable {
 }
 
 public enum Themes {
-    private static func pills(style: String, entrance: Entrance, attention: (Kind) -> Attention) -> [Kind: PillLook] {
-        Dictionary(uniqueKeysWithValues: Kind.allCases.map { ($0, PillLook(style: style, attention: attention($0), entrance: entrance)) })
+    private static func pills(style: String, entrance: Entrance, attention: (Kind) -> Attention,
+                              border: (Kind) -> BorderMotion = { _ in .none },
+                              icon: (Kind) -> IconMotion = { _ in .none }) -> [Kind: PillLook] {
+        Dictionary(uniqueKeysWithValues: Kind.allCases.map {
+            ($0, PillLook(style: style, attention: attention($0), entrance: entrance, border: border($0), icon: icon($0)))
+        })
     }
 
     public static let cyberpunk = ThemePreset(
@@ -34,7 +38,7 @@ public enum Themes {
                 .blocked: StripLook(style: "glitch", colors: [Palette.red, Palette.cyan, Palette.magenta], speed: 1.1, intensity: 1.2, glow: 1.5),
                 .critical: StripLook(style: "strobe", colors: [Palette.red, Palette.white, Palette.yellow], speed: 1.3, intensity: 1.3, glow: 1.6),
             ],
-            pills: pills(style: "neon", entrance: .pop) { kind in
+            pills: pills(style: "neon", entrance: .pop, attention: { kind in
                 switch kind {
                 case .working, .magenta, .violet: return .shimmer
                 case .needs: return .pulse
@@ -42,14 +46,27 @@ public enum Themes {
                 case .critical: return .alarm
                 case .info, .done: return .none
                 }
-            }
+            }, border: { kind in
+                switch kind {
+                case .working, .magenta, .violet, .critical: return .orbit
+                case .needs, .blocked: return .breathe
+                case .info, .done: return .none
+                }
+            }, icon: { kind in
+                switch kind {
+                case .working, .needs: return .pulse
+                case .done: return .bounce
+                case .blocked, .critical: return .wiggle
+                case .info, .magenta, .violet: return .none
+                }
+            })
         )
     )
 
     public static let macosNative = ThemePreset(
         id: "macos-native",
         name: "macOS Native",
-        summary: "Calm translucent glass pills with soft solid, wave and breath strips",
+        summary: "Calm translucent frosted pills with soft solid, wave and breath strips",
         looks: Looks(
             strips: [
                 .idle: StripLook(style: "none"),
@@ -61,20 +78,25 @@ public enum Themes {
                 .blocked: StripLook(style: "breath", colors: [Palette.red], speed: 0.9, intensity: 0.9, glow: 0.8),
                 .critical: StripLook(style: "breath", colors: [Palette.red, Palette.orange], speed: 1.2, intensity: 1.0, glow: 1.0),
             ],
-            pills: pills(style: "glass", entrance: .fade) { kind in
+            pills: pills(style: "frosted", entrance: .fade, attention: { kind in
                 switch kind {
                 case .needs, .blocked: return .pulse
                 case .critical: return .alarm
                 case .info, .working, .done, .magenta, .violet: return .none
                 }
-            }
+            }, border: { kind in
+                switch kind {
+                case .working, .needs, .blocked: return .breathe
+                case .info, .done, .critical, .magenta, .violet: return .none
+                }
+            })
         )
     )
 
     public static let aurora = ThemePreset(
         id: "aurora",
         name: "Aurora",
-        summary: "Flowing aurora and plasma light ribbons paired with glass pills",
+        summary: "Flowing aurora and plasma light ribbons paired with iridescent aurora pills",
         looks: Looks(
             strips: [
                 .idle: StripLook(style: "none"),
@@ -86,14 +108,27 @@ public enum Themes {
                 .blocked: StripLook(style: "plasma", colors: [Palette.red, Palette.magenta, Palette.violet], speed: 1.1, intensity: 1.1, glow: 1.3),
                 .critical: StripLook(style: "strobe", colors: [Palette.red, Palette.magenta, Palette.white], speed: 1.1, intensity: 1.2, glow: 1.4),
             ],
-            pills: pills(style: "glass", entrance: .slide) { kind in
+            pills: pills(style: "aurora", entrance: .slide, attention: { kind in
                 switch kind {
                 case .working, .magenta, .violet: return .shimmer
                 case .needs: return .pulse
                 case .critical: return .alarm
                 case .info, .done, .blocked: return .none
                 }
-            }
+            }, border: { kind in
+                switch kind {
+                case .working, .magenta, .violet: return .shimmer
+                case .needs, .blocked: return .breathe
+                case .critical: return .rainbow
+                case .info, .done: return .none
+                }
+            }, icon: { kind in
+                switch kind {
+                case .working, .needs: return .pulse
+                case .done: return .bounce
+                case .info, .blocked, .critical, .magenta, .violet: return .none
+                }
+            })
         )
     )
 
