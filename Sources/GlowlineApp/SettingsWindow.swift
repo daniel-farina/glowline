@@ -352,6 +352,7 @@ struct PillsTab: View {
                                     }
                                     Spacer()
                                     IconPickerButton(current: row.icon) { model.controller?.setPillIcon(source: row.source, id: row.id, icon: $0) }
+                                    ChartToggle(source: row.source, id: row.id)
                                     Picker("Zone", selection: model.pillZone(row)) {
                                         ForEach(Zone.allCases, id: \.self) { Text(title($0)).tag($0) }
                                     }
@@ -385,6 +386,7 @@ struct PillsTab: View {
                 TextField("2000", text: model.goal("water")).frame(width: 70)
                 Spacer()
             }
+            HistoryControls()
         }
         .padding(.top, 8)
     }

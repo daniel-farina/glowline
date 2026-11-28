@@ -217,6 +217,7 @@ extension Controller {
     func clicked(_ p: Pill) {
         if p.source == "glowline.layout" { return showSettings(tab: "pills") }
         if openLink(p.open) { return }
+        if chartOnClick(p) { return showChart(p) }
         switch p.source {
         case HealthStatus.source where p.id == WaterAmount.metric:
             clickWater(waterGlass)
@@ -298,6 +299,10 @@ extension Controller {
                         self.say((reply["error"] as? String ?? "").contains("already") ? "WATER ALREADY IN HEALTH, UNDO THERE" : "NO WATER ENTRY TO UNDO")
                     }
                 }
+                menu.addItem(.separator())
+            }
+            if canChart(p) {
+                add("Show Chart", to: menu) { [weak self] in self?.showChart(p) }
                 menu.addItem(.separator())
             }
             add("Hide This Pill", to: menu) { [weak self] in self?.hidePill(p) }

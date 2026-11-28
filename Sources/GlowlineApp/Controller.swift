@@ -184,6 +184,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.build() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.render() }
+        HistoryKeeper.shared.start()
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         let every = min(5, max(1, settings.sitSeconds / 10))
         Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in self?.sitting() }
@@ -203,6 +204,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        HistoryKeeper.shared.flush()
         server?.stop()
     }
 
@@ -227,6 +229,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let health, health.on != healthWanted { applyHealth() }
         }
         if ticks % 60 == 0 { changed = true }
+        if ticks % 20 == 0 { HistoryKeeper.shared.tick({ self.store.snapshot().pills }, healthOn: settings.healthEnabled) }
         if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
         if changed { render() }
     }
@@ -535,6 +538,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func handle(_ line: String) -> String? {
         LooksStore.shared.note(line)
         noteActions(line)
+        if let reply = HistoryKeeper.shared.handle(line) { return reply }
         do {
             if let c = try Control.parse(line) { return control(c) }
             let c = try Command.parse(line)

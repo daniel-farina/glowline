@@ -63,7 +63,7 @@ An app can also ship rules of its own. Put them in a file and add them under a n
 
 Pills take clicks; the strip, the glow and every empty part of the bar never do. Each pill gets a small window of its own, exactly its size, and the layer everything is drawn in ignores the mouse, so a click beside a pill always lands on the menu bar or the window below.
 
-- **Click** opens the pill's `open`. Without one: a calendar pill opens Calendar, the focus timer pauses or resumes, and any other pill opens Settings, Pills with that pill marked.
+- **Click** opens the pill's `open`. Without one: a pill that carries a value opens a chart of its history, a calendar pill opens Calendar, the focus timer pauses or resumes, and any other pill opens Settings, Pills with that pill marked. Settings, Pills has a Chart on click box per pill.
 - **Hover** shows the full text, the source and id, and when it last changed.
 - **Right click** (or Control click) shows your `actions` first, then Hide This Pill, Hide Everything from that source, Mute for 1 Hour, Move to Left, Center or Right, and Show as Automatic, Full, Compact or Icon. These are saved in `rules.json` under `pills` (`enabled`, `zone`, `form`, `mutedUntil`), so they also show in Settings, Pills.
 - `glowline pills show --all` brings back every hidden and muted pill, and every source hidden through the rules file. A built in source switched off from the menu is switched back on in Settings, Sources.
@@ -84,3 +84,16 @@ Built in sources have a curated symbol for every value, and several follow the s
 The person at the Mac has the last word: Settings, Appearance, Icon set chooses Symbols, Emoji or None for the whole bar (`glowline icons --set emoji`), and Settings, Pills gives any pill its own icon (`glowline pills icon SOURCE/ID NAME`, or `default` to undo).
 
 SF Symbols are part of macOS and are drawn by the system. No symbol artwork is stored in this project, and Apple's license allows them only in apps running on Apple platforms.
+
+## History
+
+A pill sent with a `value` is sampled once a minute while it is on the bar, so its chart fills in by itself. Nothing extra has to be sent. A pill with a `goal` is treated as a running total for the day (the chart shows the day's peak and a goal line); without one it is treated as a gauge (the chart shows the average with the lowest and highest). At most 24 values per source and 240 overall are recorded.
+
+```json
+{"op":"history","action":"status"}
+{"op":"history","action":"clear"}
+{"op":"history","action":"keep","on":false}
+{"op":"history","action":"refresh"}
+```
+
+Each answers with one JSON line of counts and sizes. Recorded values are never included.

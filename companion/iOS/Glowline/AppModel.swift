@@ -250,6 +250,7 @@ final class AppModel {
             lastSync = current.updatedAt
             defaults.set(current.updatedAt, forKey: "lastSync")
             problem = nil
+            await HistoryModel.shared.sync(share: share)
         } catch {
             problem = "Saving to iCloud failed. \(error.localizedDescription)"
         }
