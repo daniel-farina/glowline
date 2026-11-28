@@ -121,7 +121,7 @@ If the first build fails on signing, open `iOS/GlowlineCompanion.xcodeproj` once
 
 ## Reading it on the Mac
 
-The Mac app has this built in as the `health` source. Build it with `scripts/bundle-signed.sh` from the repository root, which signs it with the same team and the same container (`iCloud.<BUNDLE_PREFIX>.glowline`), then switch on "Health from iPhone" in its menu. An ad hoc signed Mac build cannot read the data. The main README section "Health from your iPhone" has the details and the list of states.
+The Mac app has this built in as the `health` source. Build it with `scripts/bundle-signed.sh` from the repository root, which signs it with the same team and the same container (`iCloud.<BUNDLE_PREFIX>.glowline`), then switch on "Health from iPhone" in its menu. An ad hoc signed Mac build cannot read the data. `docs/health.md` has the details and the list of states.
 
 ## Development
 
