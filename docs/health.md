@@ -4,9 +4,11 @@ Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads the f
 
 Steps, active energy, distance, stand hours and exercise minutes are shared from the start. Sleep last night, resting, latest and walking heart rate, workouts, mindful minutes, water, flights climbed and the phone's battery are off until you switch them on in the iPhone app under "What to share". Every shared figure gets its own switch, zone and position in Settings, Pills (`health/steps`, `health/sleep`, `health/battery` and so on), and value rules can judge each one. It is off until you turn it on in the menu ("Health from iPhone") or in Settings, Sources.
 
-There are two builds, and only one of them can reach iCloud.
+There are three builds, and only one of them can reach your iCloud database.
 
-**Plain build (`scripts/bundle.sh`).** Ad hoc signed, needs no Apple account. Everything works except health: iCloud only talks to apps signed by a developer team. With health switched on, this build shows one state, "Needs a signed build", and no pills.
+**Downloaded build (the releases page).** Signed and notarized by the project, so it opens without a warning. It cannot show iPhone health: iCloud only lets apps signed by the same developer team share a database, and the phone app is one you build with your own team. With health switched on it shows one state, saying that iPhone health needs a copy you build and sign yourself, and no pills. Everything else works.
+
+**Plain build (`scripts/bundle.sh`).** Ad hoc signed, needs no Apple account. The same as the download: everything works except health.
 
 **Signed build (`scripts/bundle-signed.sh`).** For people with an Apple developer team.
 
@@ -22,7 +24,7 @@ The Mac must be signed in to the same Apple account as the iPhone. The signed bu
 | State | Meaning |
 |---|---|
 | `off` | Switched off |
-| `unsigned` | This build cannot reach iCloud. Use the signed build |
+| `unsigned` | This build cannot reach your iCloud database (a download or a plain build). Use the signed build |
 | `signedOut` | This Mac is not signed in to iCloud |
 | `checking` | First read in progress |
 | `waiting` | No record yet. Open Glowline on the iPhone and allow Health |
