@@ -1,0 +1,234 @@
+# Glowline
+
+A one pixel status light along the top edge of your Mac's screen, plus small pills in the menu bar, that any app or script can drive.
+
+![Glowline on a menu bar: agents working, something waiting for you, a build that failed](docs/images/hero.png)
+
+Agents working, something waiting for you, a build that broke, your step count for the day: you see it at a glance, without a window and without a notification.
+
+Glowline draws in its own click-through layer above the menu bar. It moves nothing, takes no focus, and is invisible when nothing is happening. The picture above is rendered from sample data.
+
+## What it does
+
+- **A strip of light.** Effects for `working`, `needs`, `blocked`, `critical`, `done` and more, in twenty animation styles you can assign per alert type.
+- **Pills.** Short labels in three zones of the menu bar: left, center and right.
+- **Many senders at once.** Every sender names itself. The most urgent strip effect across all of them wins.
+- **You decide what shows.** Switch any pill off, reorder it, move it to another zone, and write rules that judge values: a check mark when the step goal is reached, amber when a number is too low, red when a text contains "failed".
+- **Built in sources.** Battery, system load, network, a focus timer, world clock, weather, your next calendar event and a sitting reminder.
+- **Your iPhone.** Apple Health figures as pills, and any Shortcuts automation on the phone can put a pill on the Mac, through your own private iCloud.
+- **Smart placement.** Pills go only where the menu bar is free, and shrink or fold when space runs out.
+
+## Quick start
+
+You need macOS 14 or later and Xcode's command line tools (`xcode-select --install`).
+
+```
+git clone https://github.com/daniel-farina/glowline.git
+cd glowline
+scripts/bundle.sh
+open dist/Glowline.app
+```
+
+`scripts/bundle.sh` builds `dist/Glowline.app`, ad hoc signed and not notarized. The command line tool is inside it at `dist/Glowline.app/Contents/Resources/bin/glowline`. Link it into a folder on your `PATH`, then run the demo:
+
+```
+mkdir -p ~/.local/bin
+ln -sf "$PWD/dist/Glowline.app/Contents/Resources/bin/glowline" ~/.local/bin/glowline
+glowline demo
+```
+
+The app puts an icon in the menu bar with Pause, Reduced motion, Follow system Reduce Motion, Sitting reminder, Health from iPhone, Strip thickness, Settings, Run demo and Quit. It does not start at login yet; open it yourself.
+
+## Command line
+
+```
+glowline strip working --source build
+glowline strip idle --source build
+glowline pill add --source build --id api --kind working --text "recipe-api"
+glowline pill add --source build --id api --kind done --text "recipe-api finished"
+glowline pill add --source stats --id queue --value 42 --label queued --zone right
+glowline pill rm --source build --id api
+glowline notify --title Deploy --text "api is live" --kind done
+glowline clear --source build
+glowline status
+glowline styles
+glowline demo
+```
+
+- The default source is `cli`. Pick a `--source` name per sender so each can be tuned on its own.
+- Effects: `idle`, `wave`, `done`, `rainbow`, `working`, `needs`, `blocked`, `critical`, from least to most urgent.
+- Kinds: `info`, `working`, `needs`, `blocked`, `critical`, `done`, `magenta`, `violet`. Zones: `left`, `center`, `right`.
+- `--ttl SECONDS` removes a pill or an effect by itself; `0` means until removed. `--open URL` stores a link with a pill.
+- `glowline notify` posts one pill from the source `notify` that leaves after 10 seconds.
+- `glowline send '<json>'` sends one raw protocol line and prints the status.
+- `glowline --help` lists everything.
+
+## Posting from your own app
+
+Glowline listens on a Unix socket at `~/Library/Application Support/Glowline/glowline.sock`, readable and writable by you only. Send one JSON object per line and disconnect; what you sent stays until you remove it, its `ttl` runs out, or the app quits.
+
+```
+{"op":"strip","source":"S","effect":"working"}
+{"op":"pill","source":"S","id":"ID","kind":"working","text":"...","zone":"center","ttl":0}
+{"op":"pill","source":"S","id":"ID","value":42,"label":"queued","unit":"","icon":"...","goal":100,"zone":"right"}
+{"op":"pill_rm","source":"S","id":"ID"}
+{"op":"clear","source":"S"}
+{"op":"status"}
+```
+
+Shell:
+
+```
+make test || glowline notify --source ci --title Tests --text "failed" --kind blocked --ttl 0 --id tests
+```
+
+Python:
+
+```python
+import json, os, socket
+
+def glow(message):
+    path = os.environ.get("GLOWLINE_SOCK") or os.path.expanduser("~/Library/Application Support/Glowline/glowline.sock")
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(path)
+        s.sendall((json.dumps(message) + "\n").encode())
+
+glow({"op": "pill", "source": "train", "id": "run", "kind": "working", "text": "epoch 3 of 10"})
+glow({"op": "strip", "source": "train", "effect": "working"})
+```
+
+Rust:
+
+```rust
+use std::{io::Write, os::unix::net::UnixStream};
+
+fn glow(line: &str) -> std::io::Result<()> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = std::env::var("GLOWLINE_SOCK")
+        .unwrap_or(format!("{home}/Library/Application Support/Glowline/glowline.sock"));
+    let mut s = UnixStream::connect(path)?;
+    writeln!(s, "{line}")
+}
+
+fn main() -> std::io::Result<()> {
+    glow(r#"{"op":"pill","source":"job","id":"build","kind":"done","text":"build finished","ttl":6}"#)
+}
+```
+
+If Glowline is not running the socket is missing and the connection fails; treat that as "nothing to do".
+
+An app that reports a number should send it as a measured pill (`value`, with `label`, `unit`, `icon` and `goal` as needed) so the person at the Mac can judge it with their own rules. An app can also ship its own rules and ask for a strip style and colors. The full reference, every field and every reply, is in [docs/protocol.md](docs/protocol.md).
+
+## Built in sources
+
+| Source | Shows | Default | Turn it on |
+|---|---|---|---|
+| `sitting` | A reminder after 60 minutes at the keyboard without a 5 minute break | on | menu, Sitting reminder |
+| `focus` | A countdown such as `FOCUS 18:42`, only while a timer runs | on | `glowline focus start 25` |
+| `calendar` | Your next event today, such as `STANDUP IN 12 MIN` | off | Settings, Sources (macOS asks for calendar access) |
+| `battery` | This Mac's battery, plus Apple keyboard, mouse and trackpad | off | `glowline sources enable battery` |
+| `system` | Processor, memory, memory pressure, free disk, thermal state | off | `glowline sources enable system` |
+| `network` | Online or offline, the kind of connection, VPN on or off | off | `glowline sources enable network` |
+| `clock` | The time in zones you list | off | `glowline clock add Asia/Tokyo`, then `glowline sources enable clock` |
+| `weather` | Temperature and condition for a place you give | off | `glowline weather --city Lisbon` |
+| `health` | Apple Health figures from your iPhone | off | see "iPhone companion" |
+| `phone` | Messages sent from Shortcuts on your iPhone | with `health` | see "iPhone companion" |
+
+`glowline sources` lists them with their state, and each has a switch in Settings, Sources. A source that is off is not read at all.
+
+More commands: `glowline focus start [MINUTES] | break [MINUTES] | pause | resume | cancel`, `glowline clock list | add ZONE | rm ZONE | clear`, `glowline weather --lat N --lon N | --fahrenheit on|off | off`. Weather comes from Open-Meteo, which needs no key and no account; nothing is requested until you set a place. Details per source are in [docs/sources.md](docs/sources.md), and the calendar and hidden settings in [docs/settings.md](docs/settings.md).
+
+## Pills and rules
+
+Settings, **Pills** lists every pill the bar knows, grouped by zone. Each has a switch, can be dragged to a new place, and can be moved to another zone. From a terminal:
+
+```
+glowline pills list
+glowline pills disable health/energy
+glowline pills move stats/queue --zone left --position 1
+```
+
+Every pill and strip effect passes through your rules before it is drawn. A rule matches on source, kind, text, or the value of a measured pill (below, above, percent of goal, behind for the time of day, only after a certain time) and then shows, mutes, restyles or escalates: another color, an icon in front, a mark such as a check or a warning sign at the end, new text, or a strip effect for a few seconds.
+
+Glowline adds five example rules the first time it runs. They are ordinary rules: edit them, switch them off or delete them.
+
+- anything whose text contains "failed" turns red
+- steps at or above the goal get a check mark and turn green
+- fewer than 3000 steps after 15:00 get a sad face and turn amber
+- stand hours behind for the time of day get a warning sign
+- sitting for 90 minutes fires the strip
+
+Edit rules in Settings, Rules, or in `rules.json` (`glowline rules path`); the file is reloaded within a second. `glowline rules list` and `glowline rules check` read it, and `glowline rules add --file FILE --owner NAME` and `glowline rules remove --owner NAME` let an app install and remove its own. Quiet hours (Settings, Quiet hours) keep the strip dark between two times of day unless something is `critical`. Everything is described in [docs/rules.md](docs/rules.md).
+
+## Animations
+
+Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
+
+Reduced motion replaces every style with a calm variant. Full bar flashing never exceeds two flashes a second.
+
+## Placement
+
+Glowline places pills only in free menu bar space: after the front app's menus, before the status icons, and around the notch on a laptop. When space runs out, the gaps shrink, pills switch to a compact form, then to a dot, and the least important ones fold into a `+N` pill. Urgent pills fold last. Displays narrower than 1500 points or with a notch start compact. When the menu bar is hidden, only the strip and urgent pills show unless you choose otherwise.
+
+Without extra permission the width of the front app's menus is estimated, which is close for common apps and cautious for unknown ones. Settings, **Layout**, "Improve placement (needs Accessibility)" makes it exact; Glowline never asks for that permission by itself. See [docs/layout.md](docs/layout.md).
+
+## iPhone companion
+
+Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads the figures you choose to share and saves them to your own private iCloud database, and the Mac app shows each as a pill. It also adds a "Send to Glowline" action to Shortcuts, so an automation on the phone (arriving home, battery low, a timer ending) can put a pill on the Mac.
+
+The companion is not distributed. You build it and install it on your own iPhone with your own Apple developer team:
+
+1. Copy `companion/Local.xcconfig.example` to `companion/Local.xcconfig` and set your team id and an identifier prefix you own. The file is ignored by git.
+2. Turn on Developer Mode on the iPhone, connect it, sign in to your Apple account in Xcode, install XcodeGen (`brew install xcodegen`), and run `companion/scripts/install-device.sh`.
+3. Build the Mac app with `scripts/bundle-signed.sh`, which signs it with the same team and iCloud container. The plain `scripts/bundle.sh` build cannot reach iCloud and reports "Needs a signed build".
+4. Open Glowline on the phone and allow Health, then switch on "Health from iPhone" in the Mac app's menu.
+
+Things to know before you start:
+
+- **The figures are about an hour behind.** iOS wakes the phone app roughly hourly in the background. Opening it syncs at once.
+- **The first signed build can take about ten minutes to work.** iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
+- **Privacy.** The figures live in the private iCloud database of your own Apple account and nowhere else. There is no other server and no analytics, and `glowline status` shows health pills with their text hidden.
+
+The full guide is in [companion/README.md](companion/README.md) and [docs/health.md](docs/health.md).
+
+## GodTerm
+
+[GodTerm](https://godterm.com) runs coding agents side by side in one terminal, and can show their status on Glowline: one pill per working agent, an amber pill when an agent needs you, a red one when it fails. Turn on "Show agent status on Glowline" in GodTerm's settings. It uses the same socket as everything above.
+
+## Known limits
+
+- **Menu widths are estimated without Accessibility.** An unusual app with many menus can still reach under a pill until you turn on the Accessibility option in Settings, Layout.
+- **Not yet verified on notched displays, several displays and full screen spaces.** The placement engine is unit tested for them, but they have not been checked on real hardware.
+- **Clicking does nothing yet.** The layer is click-through. `open` on a pill is stored and reported, and reserved for click to open.
+- **No AirPods battery, no now playing.** Apple offers no public way to read either.
+- **Keyboard, mouse and trackpad batteries** come from a system value Apple does not document, so a later macOS can break them.
+- **The phone's battery is only as fresh as the last sync.** iOS does not wake an app when the charge changes.
+- **VPN detection is a best guess**: a tunnel interface that is up with an IPv4 address.
+- **No Focus awareness.** macOS does not tell an ad hoc signed app whether a Focus is on. Use quiet hours or Pause.
+- **The critical effect flashes twice a second.** Use Reduced motion if flashing is a problem for you.
+- **Not notarized, no login item.**
+
+## Troubleshooting
+
+- **"Glowline is not running (no answer on ...)"**: open `dist/Glowline.app`. If you set `GLOWLINE_SOCK`, the app and the tool must see the same value, and the path must be shorter than 104 bytes.
+- **Nothing shows.** Check the menu: Pause may be on. `glowline status` lists what was received under `pills` and what is drawn under `shown`; a rule, a switched off pill or a switched off source explains the difference.
+- **A `RULES FILE ERROR` pill.** `glowline rules check` names the problem. Glowline keeps the last good rules meanwhile.
+- **Effects look tame.** macOS Reduce Motion is on and "Follow system Reduce Motion" is ticked. Untick it in the menu.
+- **Pills overlap an app's menus.** Turn on "Improve placement (needs Accessibility)" in Settings, Layout.
+- **macOS asks for calendar access again after a rebuild.** That happens with ad hoc signed builds.
+- **Health says "Needs a signed build", "waiting" or "error".** `glowline status` reports the state under `health`; the table in [docs/health.md](docs/health.md) explains each one.
+
+## Building and testing
+
+```
+swift build
+swift test
+(cd companion/Shared && swift test)
+(cd companion/MacReceiver && swift test)
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

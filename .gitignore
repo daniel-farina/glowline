@@ -1,0 +1,14 @@
+.build/
+.swiftpm/
+dist/
+build/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+*.xcuserstate
+.DS_Store
+Local.xcconfig
+rules.json
+rules.json.bad
+animations.json
+layout.json
