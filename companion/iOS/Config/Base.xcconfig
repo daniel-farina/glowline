@@ -1,0 +1,5 @@
+DEVELOPMENT_TEAM =
+BUNDLE_PREFIX = com.example
+#include? "../../Local.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = $(BUNDLE_PREFIX).glowline.companion
+GLOWLINE_CLOUD_CONTAINER = iCloud.$(BUNDLE_PREFIX).glowline
