@@ -40,6 +40,7 @@ final class HitView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        Bar.hover(key: pill.key, on: true, from: self)
         hover?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, let w = self.window, let text = Bar.tipText?(self.pill) else { return }
@@ -52,6 +53,7 @@ final class HitView: NSView {
     override func mouseExited(with event: NSEvent) { endHover() }
 
     func endHover() {
+        Bar.hover(key: pill.key, on: false, from: self)
         hover?.cancel()
         hover = nil
         Tip.shared.hide()
