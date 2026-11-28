@@ -30,6 +30,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Glowline shows your next event today as a countdown in the menu bar. Event details stay on this Mac.</string>
+  <key>NSCalendarsUsageDescription</key><string>Glowline shows your next event today as a countdown in the menu bar. Event details stay on this Mac.</string>
 </dict>
 </plist>
 EOF
