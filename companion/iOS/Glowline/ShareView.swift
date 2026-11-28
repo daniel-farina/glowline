@@ -30,6 +30,7 @@ struct ShareView: View {
                     }
                 }
             }
+            HistorySection()
             Section {
                 Text("Turning a kind of data on makes iOS ask for it once. What is off is neither read nor sent, and it is removed from your iCloud record at the next sync. Your Mac decides which of the shared values it shows.")
                     .font(.footnote)
