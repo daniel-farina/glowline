@@ -81,6 +81,17 @@ await source.start(pollEvery: 300)
 - `refresh()` and `remoteNotificationArrived()` load the snapshot and then the messages.
 - `lastError` and `lastMessageError` hold the last failure of each.
 
+## Logging water from the Mac
+
+Health cannot be written from a Mac, so the Mac leaves a request and the iPhone writes it.
+
+- The Mac appends an entry (a UUID, `water`, millilitres, the time it was logged) to one record, type `Requests`, name `requests`, in the private database. It holds at most 50 entries.
+- The iPhone app, with "Log water from the Mac" switched on under What to share, takes the waiting entries at the start of every sync: when the app opens, when Health wakes it, when the Sync Glowline action runs, and when a silent push for that record arrives. It saves each as a dietary water sample at the entry's own time, marks the entry done, and syncs the totals.
+- Each sample carries the entry's id as its sync identifier, and the app looks for that id before saving, so an entry is never written twice.
+- The switch asks iOS for permission to write water. Nothing else is ever written to Health.
+- The silent push needs the push entitlement, which `project.yml` adds. iOS decides when to deliver it and may hold it back on low battery. Health is also unreadable and unwritable while the phone is locked, so an entry that arrives then is written at the next sync after unlocking.
+- The app can also log directly: buttons on its main screen, and a "Log Water" action for Shortcuts.
+
 ## Limits
 
 - **Up to a minute for messages.** A message from Shortcuts reaches the Mac at its next check, which the Mac app runs every minute unless a silent push arrives first.
@@ -137,4 +148,4 @@ After editing `iOS/project.yml`, run `xcodegen generate` in `iOS/`.
 
 ## Not verified
 
-The packages are unit tested and the app compiles for the simulator. The first five values have synced from a real iPhone to a Mac. The newer kinds of data, the battery state, the Shortcuts actions, the message record and silent pushes have not yet been run on a device.
+The packages are unit tested and the app compiles for the simulator. The first five values have synced from a real iPhone to a Mac. The newer kinds of data, the battery state, the Shortcuts actions, the message record and silent pushes have not yet been run on a device. Writing water to Health, the request record and the push that wakes the phone for it are unit tested in their pure parts only.
