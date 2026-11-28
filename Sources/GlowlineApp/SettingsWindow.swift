@@ -569,6 +569,7 @@ struct AppearanceTab: View {
 
     var body: some View {
         Form {
+            StartupSection()
             Section("Strip") {
                 Picker("Thickness", selection: Binding(get: { model.thickness }, set: { model.controller?.setThickness(to: $0) })) {
                     Text("1").tag(1)

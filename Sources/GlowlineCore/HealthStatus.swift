@@ -42,7 +42,7 @@ public enum HealthStatus: String, Equatable, CaseIterable {
     public var text: String {
         switch self {
         case .off: return "Off. Shows steps, energy, distance and stand hours from your iPhone."
-        case .unsigned: return "Needs a signed build. See Health from your iPhone in the README."
+        case .unsigned: return "iPhone health needs a copy of Glowline that you build and sign with your own Apple team. Everything else works in this build. See docs/health.md."
         case .signedOut: return "Sign in to iCloud on this Mac"
         case .checking: return "Checking iCloud"
         case .waiting: return "Waiting for the iPhone. Open Glowline on the phone and allow Health."
