@@ -23,6 +23,7 @@ public struct HealthSnapshot: Codable, Equatable, Sendable {
     public var charging: Bool?
     public var lowPower: Bool?
     public var shared: [String]?
+    public var logsWater: Bool?
 
     public init(
         date: Date,
@@ -46,7 +47,8 @@ public struct HealthSnapshot: Codable, Equatable, Sendable {
         batteryPercent: Int? = nil,
         charging: Bool? = nil,
         lowPower: Bool? = nil,
-        shared: [String]? = nil
+        shared: [String]? = nil,
+        logsWater: Bool? = nil
     ) {
         self.date = date
         self.steps = steps
@@ -70,6 +72,7 @@ public struct HealthSnapshot: Codable, Equatable, Sendable {
         self.charging = charging
         self.lowPower = lowPower
         self.shared = shared
+        self.logsWater = logsWater
     }
 
     public func isForDay(_ day: Date, calendar: Calendar = .current) -> Bool {

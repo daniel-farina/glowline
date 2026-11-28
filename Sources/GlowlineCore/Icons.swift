@@ -131,6 +131,10 @@ public enum Icons {
                 if label.contains("LOW POWER") { return plain(["battery.25percent", "battery.25"]) }
                 return plain(battery(p.value, charging: label.contains("CHARGING")))
             }
+            if id == "water", let sent = p.icon {
+                if sent.unicodeScalars.contains("\u{26A0}") { return plain(["drop.triangle.fill", "exclamationmark.triangle.fill"]) }
+                if sent.unicodeScalars.contains("\u{23F3}") { return plain(["drop.halffull", "drop"]) }
+            }
             return health[id].map(plain)
         case "battery":
             if id == "battery" { return plain(battery(p.value, charging: label.contains("CHARGING"))) }

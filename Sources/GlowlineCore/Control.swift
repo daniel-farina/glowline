@@ -20,12 +20,13 @@ public enum Control: Equatable, Sendable {
     case focus(FocusAction)
     case source(id: String, on: Bool)
     case config(key: String, value: ConfigValue)
+    case water(WaterAction)
 
-    public static let ops = ["focus", "source", "config"]
+    public static let ops = ["focus", "source", "config", "water"]
     public static let maxMinutes = 24.0 * 60
 
     public enum Key: String, CaseIterable, Sendable {
-        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, iconSet
+        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, waterGlass, iconSet
     }
 
     public static func parse(_ line: String) throws -> Control? {
@@ -60,6 +61,21 @@ public enum Control: Equatable, Sendable {
         case "source":
             guard let id = o["id"] as? String, !id.isEmpty else { throw ParseError("missing id") }
             return .source(id: id, on: try flag("on"))
+        case "water":
+            if let action = o["action"] as? String {
+                guard action == "undo" else { throw ParseError("unknown water action \"\(action)\", expected undo, or give ml or glasses") }
+                return .water(.undo)
+            }
+            if let v = o["glasses"], !(v is NSNull) {
+                let n = try number(v, "glasses")
+                guard n > 0, n <= 20 else { throw ParseError("glasses must be more than 0 and at most 20") }
+                return .water(.glasses(n))
+            }
+            let ml = try number(o["ml"], "ml")
+            guard ml >= WaterAmount.minimum, ml <= WaterAmount.maximum else {
+                throw ParseError("ml must be between \(Int(WaterAmount.minimum)) and \(Int(WaterAmount.maximum))")
+            }
+            return .water(.log(milliliters: ml))
         default:
             guard let name = o["key"] as? String, let key = Key(rawValue: name) else {
                 throw ParseError("unknown key, expected one of: \(Key.allCases.map(\.rawValue).joined(separator: ", "))")
@@ -84,6 +100,12 @@ public enum Control: Equatable, Sendable {
                     throw ParseError("iconSet must be one of: \(IconSet.allCases.map(\.rawValue).joined(separator: ", "))")
                 }
                 return .config(key: name, value: .text(s))
+            case .waterGlass:
+                let n = try number(v, name)
+                guard n >= WaterAmount.minGlass, n <= WaterAmount.maxGlass else {
+                    throw ParseError("waterGlass must be between \(Int(WaterAmount.minGlass)) and \(Int(WaterAmount.maxGlass)) ml")
+                }
+                return .config(key: name, value: .number(n))
             case .weatherLatitude, .weatherLongitude:
                 let n = try number(v, name)
                 let limit = key == .weatherLatitude ? 90.0 : 180.0
@@ -111,6 +133,13 @@ public enum Control: Equatable, Sendable {
             }
         case let .source(id, on):
             o = ["op": "source", "id": id, "on": on]
+        case let .water(action):
+            o["op"] = "water"
+            switch action {
+            case let .log(milliliters): o["ml"] = milliliters
+            case let .glasses(n): o["glasses"] = n
+            case .undo: o["action"] = "undo"
+            }
         case let .config(key, value):
             o = ["op": "config", "key": key]
             switch value {
