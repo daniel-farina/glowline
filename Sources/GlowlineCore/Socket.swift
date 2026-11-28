@@ -2,10 +2,22 @@ import Darwin
 import Foundation
 
 public enum Paths {
+    static var support: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Glowline")
+    }
+
     public static var socket: String {
         if let p = ProcessInfo.processInfo.environment["GLOWLINE_SOCK"], !p.isEmpty { return p }
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Glowline").appendingPathComponent("glowline.sock").path
+        return support.appendingPathComponent("glowline.sock").path
+    }
+
+    public static var home: String {
+        if let p = ProcessInfo.processInfo.environment["GLOWLINE_HOME"], !p.isEmpty { return p }
+        return support.path
+    }
+
+    public static var rules: String {
+        (home as NSString).appendingPathComponent("rules.json")
     }
 }
 

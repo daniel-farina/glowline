@@ -73,6 +73,10 @@ public final class Store {
         strips.values.map(\.effect).max { $0.priority < $1.priority } ?? .idle
     }
 
+    public var effects: [(source: String, effect: Effect)] {
+        strips.map { (source: $0.key, effect: $0.value.effect) }
+    }
+
     public func snapshot() -> Snapshot {
         Snapshot(effect: effect, burst: burst, pills: pills)
     }
