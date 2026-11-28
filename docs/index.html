@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glowline: A status light and live pills for your Mac's menu bar</title>
+  <meta name="description" content="A one-pixel animated status light along the top edge of your Mac's screen, paired with interactive native menu bar pills, charts, state timelines, hydration logging, and a JSON socket.">
+  <meta property="og:title" content="Glowline for macOS">
+  <meta property="og:description" content="A status light and live interactive pills for your Mac's menu bar. Driven by built-in sources, scripts, apps, and Apple Health.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://daniel-farina.github.io/glowline/">
+  <meta property="og:image" content="https://daniel-farina.github.io/glowline/images/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Glowline for macOS">
+  <meta name="twitter:description" content="A status light and live interactive pills for your Mac's menu bar.">
+  <meta name="twitter:image" content="https://daniel-farina.github.io/glowline/images/social-preview.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <div class="page-top-strip" aria-hidden="true"></div>
+
+  <!-- Navigation -->
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Glowline</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#simulator">Live Simulator</a>
+        <a href="#animations">Animations</a>
+        <a href="#charts">Charts</a>
+        <a href="#modularity">CLI &amp; Socket</a>
+        <a href="#demo">Demo</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-secondary btn-sm" href="https://github.com/daniel-farina/glowline" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/daniel-farina/glowline/releases" target="_blank" rel="noopener">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">
+          <span class="hero-badge-dot" aria-hidden="true"></span>
+          <span>macOS 14+ &middot; Apple Silicon &amp; Intel &middot; Open Source MIT</span>
+        </div>
+        <h1>Glowline</h1>
+        <p class="hero-subtitle">
+          A razor-thin status light along the top edge of your Mac's screen, paired with interactive live pills in the menu bar that any app or script can drive.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/daniel-farina/glowline/releases" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download for macOS
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/daniel-farina/glowline" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+            View on GitHub
+          </a>
+        </div>
+        <div class="hero-hint">
+          <span>Try it live below:</span>
+          <strong>click any pill</strong>
+          <span>to open native macOS popovers, log water, or switch strip effects.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1:1 Interactive Live macOS Simulator -->
+    <section class="sim-section" id="simulator" aria-label="Interactive macOS Glowline Simulator">
+      <div class="container">
+        <div class="sim-wrapper">
+          <div class="mac-desktop" id="mac-desktop" data-theme="cyberpunk">
+            <!-- Wallpapers -->
+            <div class="mac-wallpaper mac-wallpaper-dark" aria-hidden="true"></div>
+            <div class="mac-wallpaper mac-wallpaper-light" aria-hidden="true"></div>
+            <svg class="wallpaper-waves" viewBox="0 0 1200 540" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="waveGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#192342" stop-opacity="0.9"/>
+                  <stop offset="50%" stop-color="#2e3f6e" stop-opacity="0.45"/>
+                  <stop offset="100%" stop-color="#0b1020" stop-opacity="0.9"/>
+                </linearGradient>
+                <linearGradient id="waveGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#3a528a" stop-opacity="0.45"/>
+                  <stop offset="55%" stop-color="#17203a" stop-opacity="0.8"/>
+                  <stop offset="100%" stop-color="#080c17" stop-opacity="0.95"/>
+                </linearGradient>
+                <linearGradient id="waveRim" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#7fa4ff" stop-opacity="0"/>
+                  <stop offset="45%" stop-color="#9cc0ff" stop-opacity="0.34"/>
+                  <stop offset="75%" stop-color="#58e1ff" stop-opacity="0.22"/>
+                  <stop offset="100%" stop-color="#7fa4ff" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path d="M-40,360 C180,230 390,410 640,260 C860,130 1040,210 1240,150 L1240,560 L-40,560 Z" fill="url(#waveGrad1)"/>
+              <path d="M-40,360 C180,230 390,410 640,260 C860,130 1040,210 1240,150" fill="none" stroke="url(#waveRim)" stroke-width="1.6"/>
+              <path d="M-40,440 C220,330 430,490 710,330 C920,210 1080,300 1240,245 L1240,560 L-40,560 Z" fill="url(#waveGrad2)"/>
+              <path d="M-40,440 C220,330 430,490 710,330 C920,210 1080,300 1240,245" fill="none" stroke="url(#waveRim)" stroke-width="1.4"/>
+              <path d="M120,560 C340,410 620,470 840,380 C1010,310 1130,360 1240,320 L1240,560 Z" fill="rgba(7,11,22,0.88)"/>
+              <path d="M120,560 C340,410 620,470 840,380 C1010,310 1130,360 1240,320" fill="none" stroke="url(#waveRim)" stroke-width="1.2"/>
+            </svg>
+
+            <!-- Top-Edge 60fps Glowline Strip Canvas -->
+            <canvas id="sim-strip-canvas" aria-hidden="true"></canvas>
+
+            <!-- MacBook Hardware Notch (toggleable) -->
+            <div class="mac-notch" aria-hidden="true"></div>
+
+            <!-- macOS Menu Bar -->
+            <div class="mac-menubar">
+              <div class="menubar-left">
+                <svg class="apple-logo" viewBox="0 0 170 170" aria-hidden="true">
+                  <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.93-9.36-10.72-20.17-14.37-32.42-3.65-12.25-5.48-23.98-5.48-35.2 0-13.18 3.31-24.21 9.93-33.09 6.62-8.88 15.27-13.48 25.95-13.81 5.14 0 11.1 1.56 17.88 4.69 6.78 3.13 11.14 4.72 13.09 4.78 1.56 0 6.39-1.85 14.49-5.55 8.1-3.7 14.94-5.23 20.52-4.6 15.16 1.22 26.55 7.2 34.17 17.94-13.56 8.23-20.23 19.74-20.01 34.53.22 11.51 4.35 21.09 12.39 28.72 3.69 3.49 7.99 6.19 12.89 8.11-1.03 3.11-2.13 6.08-3.3 8.91zM119.22 31.01c0 8.99-3.29 17.39-9.87 25.21-7.93 9.28-17.53 14.63-27.95 13.78-.13-1.09-.2-2.25-.2-3.47 0-8.64 3.75-17.88 10.42-25.43 3.33-3.82 7.56-7 12.69-9.54 5.13-2.54 9.98-3.95 14.54-4.22.25 1.25.37 2.48.37 3.67z"/>
+                </svg>
+                <span class="menubar-item menubar-app">Finder</span>
+                <span class="menubar-item">File</span>
+                <span class="menubar-item">Edit</span>
+                <span class="menubar-item">View</span>
+                <span class="menubar-item">Go</span>
+              </div>
+              <div class="menubar-right">
+                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                  <circle cx="12" cy="19.5" r="1" fill="currentColor"/>
+                </svg>
+                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="6" rx="3"/>
+                  <circle cx="8" cy="8" r="1.4" fill="currentColor"/>
+                  <rect x="3" y="13" width="18" height="6" rx="3"/>
+                  <circle cx="16" cy="16" r="1.4" fill="currentColor"/>
+                </svg>
+                <span class="menubar-clock" id="sim-clock">Tue 9:41 AM</span>
+              </div>
+            </div>
+
+            <!-- Interactive Glowline Pills Rail -->
+            <div class="glowline-pill-bar">
+              <div class="pill-dock-rail" id="pill-dock-rail">
+                <div class="pill-zone">
+                  <!-- Steps Pill -->
+                  <button type="button" class="gl-pill kind-emerald has-progress" id="pill-steps" data-pill="steps" style="--pill-progress: 100%;" aria-label="Steps pill, click for history chart">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="13.5" cy="4.5" r="2"/>
+                        <path d="M9.5 14l2-4.5 3.5 2 2 2.5"/>
+                        <path d="M11.5 9.5L8 12.5"/>
+                        <path d="M9.5 14l-2 6"/>
+                        <path d="M13 13.5l2.5 6.5"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-steps-text">8,420 STEPS</span>
+                    <span class="gl-pill-check" aria-hidden="true">&#10003;</span>
+                  </button>
+
+                  <!-- Water Pill -->
+                  <button type="button" class="gl-pill kind-cyan has-progress" id="pill-water" data-pill="water" style="--pill-progress: 60%;" aria-label="Water pill, click to log water">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2.5c-.4 0-.7.2-.9.5C9.3 5.8 6 10.6 6 14.3a6 6 0 0 0 12 0c0-3.7-3.3-8.5-5.1-11.3-.2-.3-.5-.5-.9-.5Zm-2.6 12.3a.8.8 0 0 1 .8.7 2.5 2.5 0 0 0 2.5 2.2.8.8 0 1 1 0 1.6 4.1 4.1 0 0 1-4.1-3.7.8.8 0 0 1 .8-.8Z"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-water-text">1.2 L WATER</span>
+                  </button>
+
+                  <!-- Build Pill -->
+                  <button type="button" class="gl-pill kind-emerald" id="pill-build" data-pill="build" aria-label="Build status pill, click for pipeline details">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="16" rx="3"/>
+                        <polyline points="8 10 11 12.5 8 15"/>
+                        <line x1="13.5" y1="15" x2="16.5" y2="15"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-build-text">BUILD PASSING</span>
+                  </button>
+                </div>
+
+                <div class="notch-spacer" aria-hidden="true">Notch</div>
+
+                <div class="pill-zone">
+                  <!-- Focus Pill -->
+                  <button type="button" class="gl-pill kind-violet" id="pill-focus" data-pill="focus" aria-label="Focus timer pill, click for controls">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="13" r="8"/>
+                        <path d="M12 9v4l2.5 1.5"/>
+                        <path d="M9.5 2.5h5"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-focus-text">18:42 FOCUS</span>
+                  </button>
+
+                  <!-- VPN Pill -->
+                  <button type="button" class="gl-pill kind-cyan" id="pill-vpn" data-pill="vpn" aria-label="VPN pill, click for state timeline">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3Z"/>
+                        <rect x="9.5" y="11" width="5" height="4" rx="1"/>
+                        <path d="M10.7 11V9.7a1.3 1.3 0 0 1 2.6 0V11"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-vpn-text">VPN ON</span>
+                  </button>
+
+                  <!-- CPU Pill -->
+                  <button type="button" class="gl-pill kind-slate" id="pill-cpu" data-pill="cpu" aria-label="CPU gauge pill, click for range chart">
+                    <span class="gl-pill-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="6" width="12" height="12" rx="2"/>
+                        <rect x="9.5" y="9.5" width="5" height="5" rx="0.8"/>
+                        <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>
+                      </svg>
+                    </span>
+                    <span class="gl-pill-text" id="pill-cpu-text">34% CPU</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Native macOS Popover Stage -->
+            <div class="popover-stage" id="popover-stage">
+              <div class="mac-popover" id="mac-popover" role="dialog" aria-label="Glowline pill popover">
+                <div class="mac-popover-caret" id="mac-popover-caret"></div>
+                <div id="mac-popover-body"></div>
+              </div>
+            </div>
+
+            <div class="desktop-prompt" id="desktop-prompt">Click any pill above to inspect native macOS popovers</div>
+            <div class="sim-toast" id="sim-toast" role="status" aria-live="polite"></div>
+
+            <!-- Synthetic macOS cursor used strictly during scripted demo recording -->
+            <div id="sim-cursor" aria-hidden="true">
+              <div id="sim-cursor-ring"></div>
+              <svg width="22" height="22" viewBox="0 0 24 24">
+                <path d="M4 2.5L4 19.5L8.6 15.1L12.1 21.6L14.9 20.1L11.4 13.7L17.6 13.7L4 2.5Z" fill="#0d111a" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Live Simulator Toolbar -->
+          <div class="sim-toolbar" aria-label="Simulator controls">
+            <div class="toolbar-group">
+              <span class="toolbar-label">Strip</span>
+              <button type="button" class="ctrl-chip is-active" data-effect="comets">Comets</button>
+              <button type="button" class="ctrl-chip" data-effect="aurora">Aurora</button>
+              <button type="button" class="ctrl-chip" data-effect="rainbow">Rainbow</button>
+              <button type="button" class="ctrl-chip" data-effect="chase">Chase</button>
+              <button type="button" class="ctrl-chip" data-effect="heartbeat">Heartbeat</button>
+              <button type="button" class="ctrl-chip" data-effect="burst">Burst</button>
+              <button type="button" class="ctrl-chip" data-effect="segments">Segments</button>
+              <button type="button" class="ctrl-chip" data-effect="meteors">Meteors</button>
+            </div>
+
+            <div class="toolbar-group">
+              <span class="toolbar-label">Theme</span>
+              <button type="button" class="ctrl-chip is-active" data-theme-pick="cyberpunk">Cyberpunk</button>
+              <button type="button" class="ctrl-chip" data-theme-pick="macos">macOS Native</button>
+              <button type="button" class="ctrl-chip" data-theme-pick="aurora">Aurora</button>
+              <button type="button" class="ctrl-chip" data-theme-pick="minimal">Minimal</button>
+              <button type="button" class="ctrl-chip" data-theme-pick="terminal">Terminal</button>
+            </div>
+
+            <div class="toolbar-group">
+              <span class="toolbar-label">Mode</span>
+              <button type="button" class="ctrl-chip is-active" data-appearance="dark">Dark</button>
+              <button type="button" class="ctrl-chip" data-appearance="light">Light</button>
+              <button type="button" class="ctrl-chip" id="notch-toggle">Notch: Off</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 1: 20+ Strip & Pill Animations -->
+    <section class="section" id="animations">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">20+ Strip &amp; Pill Animations</span>
+          <h2 class="section-title">Expressive ambient motion, tuned to stay calm</h2>
+          <p class="section-desc">
+            Assign any strip style, palette, speed, and intensity per alert type (`working`, `needs`, `blocked`, `critical`, `done`, `rainbow`, `wave`). Pair them with orbiting pill borders, SF Symbol icon animations, and reduced-motion calm variants. Click any card to preview it in the simulator above.
+          </p>
+        </div>
+
+        <div class="strip-gallery" id="strip-gallery">
+          <div class="strip-card" data-preview-effect="comets">
+            <canvas data-mini-effect="comets"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Comets</span>
+              <span class="strip-card-tag">working</span>
+            </div>
+            <p class="strip-card-desc">Two luminous comets with trailing halos racing in opposite directions.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="aurora">
+            <canvas data-mini-effect="aurora"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Aurora</span>
+              <span class="strip-card-tag">ambient</span>
+            </div>
+            <p class="strip-card-desc">Soft emerald, cyan, and violet curtains drifting across the bezel.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="rainbow">
+            <canvas data-mini-effect="rainbow"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Rainbow</span>
+              <span class="strip-card-tag">rainbow</span>
+            </div>
+            <p class="strip-card-desc">Full-width multicolor spectrum scrolling over a gentle breathing wash.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="chase">
+            <canvas data-mini-effect="chase"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Chase</span>
+              <span class="strip-card-tag">needs</span>
+            </div>
+            <p class="strip-card-desc">Alternating marquee pulses that catch peripheral vision without stealing focus.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="heartbeat">
+            <canvas data-mini-effect="heartbeat"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Heartbeat</span>
+              <span class="strip-card-tag">live</span>
+            </div>
+            <p class="strip-card-desc">Double-beat pulse blips traveling smoothly along the screen edge.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="burst">
+            <canvas data-mini-effect="burst"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Burst</span>
+              <span class="strip-card-tag">done</span>
+            </div>
+            <p class="strip-card-desc">Expanding celebration shockwave from the center when a build or goal completes.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="segments">
+            <canvas data-mini-effect="segments"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Segments</span>
+              <span class="strip-card-tag">multi</span>
+            </div>
+            <p class="strip-card-desc">One colored segment per active pill, giving an instant visual summary.</p>
+          </div>
+
+          <div class="strip-card" data-preview-effect="meteors">
+            <canvas data-mini-effect="meteors"></canvas>
+            <div class="strip-card-head">
+              <span class="strip-card-name">Meteor Shower</span>
+              <span class="strip-card-tag">active</span>
+            </div>
+            <p class="strip-card-desc">Staggered fast micro-comets streaking across the top edge at varied velocities.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 2: Native macOS Charts & State Timelines -->
+    <section class="section" id="charts">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Native macOS Popovers</span>
+          <h2 class="section-title">Charts and state timelines tailored to every metric nature</h2>
+          <p class="section-desc">
+            Click any measured pill to open a native frosted-glass popover built for macOS Light and Dark appearance. Glowline adapts the visualization automatically for Quantities, Gauges, and States.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="bento-card">
+            <span class="nature-chip emerald">Quantity</span>
+            <h3>Steps, Water &amp; Daily Totals</h3>
+            <p>
+              Cumulative bar charts across Day, Week, Month, Year, and All time. Bars highlight green once they pass the dashed goal line, paired with Best Day, Previous range delta, and Goal Streak tiles.
+            </p>
+            <div class="mini-visual" aria-hidden="true">
+              <div class="mini-bars">
+                <span class="goal" style="height:82%"></span>
+                <span class="goal" style="height:68%"></span>
+                <span class="goal" style="height:76%"></span>
+                <span class="goal" style="height:73%"></span>
+                <span class="goal" style="height:95%"></span>
+                <span style="height:56%"></span>
+                <span style="height:36%"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <span class="nature-chip blue">Gauge</span>
+            <h3>CPU, Battery &amp; Memory</h3>
+            <p>
+              Sampled once per minute automatically while on the bar. Inspect live readings alongside Min, Average, and Max range envelopes so brief spikes stand out immediately.
+            </p>
+            <div class="mini-visual" aria-hidden="true">
+              <svg viewBox="0 0 240 62" width="100%" height="62">
+                <defs>
+                  <linearGradient id="gFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#5ba4ff" stop-opacity="0.35"/>
+                    <stop offset="100%" stop-color="#5ba4ff" stop-opacity="0.02"/>
+                  </linearGradient>
+                </defs>
+                <path d="M0,45 L30,39 L60,42 L90,26 L120,30 L150,18 L180,28 L210,22 L240,32 L240,62 L0,62 Z" fill="url(#gFill)"/>
+                <polyline points="0,45 30,39 60,42 90,26 120,30 150,18 180,28 210,22 240,32" fill="none" stroke="#6db0ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <span class="nature-chip cyan">State Timeline</span>
+            <h3>VPN, Network &amp; Thermal</h3>
+            <p>
+              See 24-hour color timeline bands, 7-day stacked rows, and a compact yearly heat strip. Review on/off share percentages, transition counts, and timestamped recent state changes.
+            </p>
+            <div class="mini-visual" aria-hidden="true" style="display:flex;flex-direction:column;gap:8px;padding-top:18px;padding-bottom:18px;">
+              <div class="state-band" style="margin:0;height:14px;">
+                <div class="state-seg-on" style="width:42%"></div>
+                <div class="state-seg-off" style="width:14%"></div>
+                <div class="state-seg-on" style="width:44%"></div>
+              </div>
+              <div class="state-band" style="margin:0;height:9px;">
+                <div class="state-seg-on" style="width:68%"></div>
+                <div class="state-seg-off" style="width:12%"></div>
+                <div class="state-seg-on" style="width:20%"></div>
+              </div>
+              <div class="state-band" style="margin:0;height:9px;">
+                <div class="state-seg-off" style="width:20%"></div>
+                <div class="state-seg-on" style="width:80%"></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 3 & 4: Hydration + Focus AND Smart Placement -->
+    <section class="section">
+      <div class="container">
+        <div class="grid-2">
+          <article class="bento-card">
+            <span class="nature-chip cyan">One-Click Hydration &amp; Focus</span>
+            <h3>Log a bottle or start a sprint without leaving your flow</h3>
+            <p>
+              Click the Water pill to log a Sip (100 ml), Cup (250 ml), Glass (350 ml), or a 0.5 L, 1 L, or 1.5 L bottle in one click, with instant Undo and optional Apple Health write-back through the iPhone companion. Start or pause Focus timers directly from the bar or terminal (`glowline focus start 25`).
+            </p>
+            <div class="bottle-row">
+              <div class="bottle-pill">Sip<span>100 ml</span></div>
+              <div class="bottle-pill">Cup<span>250 ml</span></div>
+              <div class="bottle-pill">Glass<span>350 ml</span></div>
+              <div class="bottle-pill">Bottle<span>0.5 L</span></div>
+              <div class="bottle-pill">Bottle<span>1 L</span></div>
+              <div class="bottle-pill">Bottle<span>1.5 L</span></div>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <span class="nature-chip violet">Smart Placement &amp; Notch Awareness</span>
+            <h3>Never collides with app menus, status icons, or the notch</h3>
+            <p>
+              Glowline continuously probes front-app menus, reserves a safety margin for right-side system status icons, and splits zones cleanly around MacBook notches. When space narrows, pills shrink step-by-step and keep urgent alerts visible longest.
+            </p>
+            <div class="placement-diagram">
+              <div class="placement-bar">
+                <span class="zone-box zone-reserved">App Menus</span>
+                <span class="zone-box zone-safe">Left Zone</span>
+                <span class="zone-box zone-notch-block">Notch</span>
+                <span class="zone-box zone-safe">Right Zone</span>
+                <span class="zone-box zone-reserved">Status Margin</span>
+              </div>
+              <div class="shrink-steps">
+                <span>Overflow cascade:</span>
+                <span class="shrink-badge">Full</span>
+                <span>&rarr;</span>
+                <span class="shrink-badge">Compact</span>
+                <span>&rarr;</span>
+                <span class="shrink-badge">Icon</span>
+                <span>&rarr;</span>
+                <span class="shrink-badge">+N Fold</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 5: Infinite Modularity (CLI, Socket, Rules, Plugins) -->
+    <section class="section" id="modularity">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Infinite Modularity</span>
+          <h2 class="section-title">CLI, Unix JSON socket, rules, themes, and script plugins</h2>
+          <p class="section-desc">
+            Every sender speaks simple newline-delimited JSON over `~/Library/Application Support/Glowline/glowline.sock` or uses the `glowline` CLI. Switch themes, swap workspace profiles, run `glowline doctor`, or drop executable scripts into your plugins folder.
+          </p>
+        </div>
+
+        <div class="code-shell">
+          <div class="code-tabs-bar">
+            <div class="code-tabs" role="tablist">
+              <button type="button" class="code-tab is-active" data-code-tab="cli">CLI &amp; Themes</button>
+              <button type="button" class="code-tab" data-code-tab="shell">Shell</button>
+              <button type="button" class="code-tab" data-code-tab="python">Python</button>
+              <button type="button" class="code-tab" data-code-tab="rust">Rust</button>
+              <button type="button" class="code-tab" data-code-tab="plugin">Plugin Script</button>
+            </div>
+            <button type="button" class="copy-btn" id="copy-code-btn">Copy</button>
+          </div>
+
+          <pre class="code-panel is-active" data-code-panel="cli"><code><span class="tok-c"># Switch themes, profiles, or run diagnostics</span>
+<span class="tok-f">glowline</span> theme aurora
+<span class="tok-f">glowline</span> profile deep-work
+<span class="tok-f">glowline</span> doctor
+
+<span class="tok-c"># Drive the strip, measured pills, focus, and hydration</span>
+<span class="tok-f">glowline</span> strip working --source build --style comets
+<span class="tok-f">glowline</span> pill add --source build --id api --kind done --text <span class="tok-s">"BUILD PASSING"</span>
+<span class="tok-f">glowline</span> pill add --source stats --id queue --value <span class="tok-n">42</span> --label queued --zone right
+<span class="tok-f">glowline</span> water 0.5l
+<span class="tok-f">glowline</span> focus start 25</code></pre>
+
+          <pre class="code-panel" data-code-panel="shell"><code><span class="tok-c"># Show build status along your top edge and notify on failure</span>
+<span class="tok-f">glowline</span> strip working --source ci
+<span class="tok-k">if</span> swift test; <span class="tok-k">then</span>
+  <span class="tok-f">glowline</span> strip done --source ci --style burst
+  <span class="tok-f">glowline</span> notify --source ci --title Tests --text <span class="tok-s">"All suites green"</span> --kind done
+<span class="tok-k">else</span>
+  <span class="tok-f">glowline</span> strip blocked --source ci
+  <span class="tok-f">glowline</span> notify --source ci --title Tests --text <span class="tok-s">"Build failed"</span> --kind blocked --ttl <span class="tok-n">0</span>
+<span class="tok-k">fi</span></code></pre>
+
+          <pre class="code-panel" data-code-panel="python"><code><span class="tok-k">import</span> json, os, socket
+
+<span class="tok-k">def</span> <span class="tok-f">glow</span>(message):
+    path = os.environ.get(<span class="tok-s">"GLOWLINE_SOCK"</span>) <span class="tok-k">or</span> os.path.expanduser(
+        <span class="tok-s">"~/Library/Application Support/Glowline/glowline.sock"</span>
+    )
+    <span class="tok-k">with</span> socket.socket(socket.AF_UNIX) <span class="tok-k">as</span> sock:
+        sock.connect(path)
+        sock.sendall((json.dumps(message) + <span class="tok-s">"\n"</span>).encode())
+
+glow({<span class="tok-s">"op"</span>: <span class="tok-s">"strip"</span>, <span class="tok-s">"source"</span>: <span class="tok-s">"train"</span>, <span class="tok-s">"effect"</span>: <span class="tok-s">"working"</span>, <span class="tok-s">"style"</span>: <span class="tok-s">"aurora"</span>})
+glow({<span class="tok-s">"op"</span>: <span class="tok-s">"pill"</span>, <span class="tok-s">"source"</span>: <span class="tok-s">"train"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"epoch"</span>, <span class="tok-s">"value"</span>: <span class="tok-n">7</span>, <span class="tok-s">"goal"</span>: <span class="tok-n">10</span>, <span class="tok-s">"label"</span>: <span class="tok-s">"epochs"</span>, <span class="tok-s">"icon"</span>: <span class="tok-s">"cpu"</span>})</code></pre>
+
+          <pre class="code-panel" data-code-panel="rust"><code><span class="tok-k">use</span> std::{io::Write, os::unix::net::UnixStream};
+
+<span class="tok-k">fn</span> <span class="tok-f">glow</span>(line: &amp;str) -&gt; std::io::Result&lt;()&gt; {
+    <span class="tok-k">let</span> home = std::env::var(<span class="tok-s">"HOME"</span>).unwrap_or_default();
+    <span class="tok-k">let</span> path = std::env::var(<span class="tok-s">"GLOWLINE_SOCK"</span>)
+        .unwrap_or(format!(<span class="tok-s">"{home}/Library/Application Support/Glowline/glowline.sock"</span>));
+    <span class="tok-k">let mut</span> stream = UnixStream::connect(path)?;
+    writeln!(stream, <span class="tok-s">"{line}"</span>)
+}
+
+<span class="tok-k">fn</span> <span class="tok-f">main</span>() -&gt; std::io::Result&lt;()&gt; {
+    glow(<span class="tok-s">r#"{"op":"pill","source":"deploy","id":"api","kind":"done","text":"API LIVE","ttl":8}"#</span>)
+}</code></pre>
+
+          <pre class="code-panel" data-code-panel="plugin"><code><span class="tok-c">#!/usr/bin/env bash</span>
+<span class="tok-c"># Save to ~/Library/Application Support/Glowline/plugins/pr-queue.sh</span>
+<span class="tok-c"># Glowline runs executable scripts on a schedule and ingests JSON lines.</span>
+
+OPEN_PRS=$(gh pr list --state open --json number --jq <span class="tok-s">'length'</span> <span class="tok-n">2</span>&gt;/dev/null || echo <span class="tok-n">0</span>)
+printf <span class="tok-s">'{"op":"pill","source":"github","id":"prs","value":%s,"label":"OPEN PRS","icon":"arrow.triangle.pull","zone":"right"}\n'</span> <span class="tok-s">"$OPEN_PRS"</span></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 6: Recorded Demo Video Showcase -->
+    <section class="section" id="demo">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">In Action</span>
+          <h2 class="section-title">Watch Glowline respond in real time</h2>
+          <p class="section-desc">
+            A 1:1 capture of the live top-edge strip transitioning from Comets to Aurora, logging a 0.5 L bottle to hit the daily hydration goal with a green Burst celebration, and inspecting native Steps and VPN popovers.
+          </p>
+        </div>
+
+        <div class="video-frame">
+          <video autoplay loop muted playsinline controls poster="images/hero.png">
+            <source src="media/demo.mp4" type="video/mp4">
+            Your browser does not support HTML5 video. View the animated preview on GitHub.
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature 7: iPhone Health Companion -->
+    <section class="section" id="companion">
+      <div class="container">
+        <div class="companion-card">
+          <div>
+            <span class="nature-chip emerald">iPhone Health Companion</span>
+            <h2 class="section-title" style="font-size:clamp(24px,3vw,34px);">Apple Health metrics on your Mac, strictly private</h2>
+            <p class="section-desc" style="margin-top:12px;">
+              Apple Health cannot be read directly on macOS. The open-source iPhone companion in `companion/` syncs the metrics you choose (steps, active energy, stand hours, water, sleep) and Shortcuts messages directly to your Mac.
+            </p>
+            <p class="section-desc" style="margin-top:12px;font-size:14.5px;">
+              <strong>Honest setup note:</strong> There is no App Store build yet. The iPhone companion is installed in developer mode from source with your own Apple developer team, and the Mac app is signed with the same team so both share your private iCloud container.
+            </p>
+          </div>
+          <div class="companion-facts">
+            <div class="fact-row">
+              <strong>Private iCloud only</strong>
+              Data lives strictly inside your own Apple account's private CloudKit database.
+            </div>
+            <div class="fact-row">
+              <strong>Zero servers, zero tracking</strong>
+              No backend infrastructure, no third-party analytics, and health values stay redacted in CLI status output.
+            </div>
+            <div class="fact-row">
+              <strong>Two-way hydration logging</strong>
+              Log water from your Mac menu bar and the iPhone companion writes it back to Apple Health automatically.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final Download CTA -->
+    <section class="footer-cta">
+      <div class="container">
+        <h2>Ambient awareness without window clutter</h2>
+        <p>
+          Signed and notarized for macOS 14+ on Apple Silicon and Intel, or build directly from source in seconds.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/daniel-farina/glowline/releases" target="_blank" rel="noopener">Download Latest Release</a>
+          <a class="btn btn-secondary" href="https://github.com/daniel-farina/glowline" target="_blank" rel="noopener">Explore Source Code</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>Glowline &middot; MIT License &middot; Crafted for macOS</div>
+      <div class="footer-links">
+        <a href="https://github.com/daniel-farina/glowline/blob/master/docs/protocol.md" target="_blank" rel="noopener">Socket Protocol</a>
+        <a href="https://github.com/daniel-farina/glowline/blob/master/docs/animations.md" target="_blank" rel="noopener">Animations</a>
+        <a href="https://github.com/daniel-farina/glowline/blob/master/docs/rules.md" target="_blank" rel="noopener">Rules</a>
+        <a href="https://github.com/daniel-farina/glowline/blob/master/docs/health.md" target="_blank" rel="noopener">iPhone Health</a>
+        <a href="https://github.com/daniel-farina/glowline/releases" target="_blank" rel="noopener">Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>
