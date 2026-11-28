@@ -370,4 +370,18 @@ final class LayoutTests: XCTestCase {
         XCTAssertFalse(MenuEstimate.titles(bundleID: "org.example.unknown").known)
         XCTAssertFalse(MenuEstimate.titles(bundleID: nil).known)
     }
+
+    func testRightZoneSafetyMarginClearsInaccurateEdgeProbe() {
+        let width = 3008.0
+        let realFirstStatusX = 2222.0
+        let offBySevenEdgeX = realFirstStatusX + 7.0
+        let estStatusWidth = MenuEstimate.statusWidth(edgeX: offBySevenEdgeX, screenWidth: width, exact: false)
+        let exactStatusWidth = MenuEstimate.statusWidth(edgeX: realFirstStatusX, screenWidth: width, exact: true)
+        XCTAssertGreaterThan(estStatusWidth, width - realFirstStatusX)
+        XCTAssertGreaterThan(exactStatusWidth, width - realFirstStatusX)
+        let input = LayoutInput(width: width, occupied: [Span(0, 420), Span(width - estStatusWidth, width)], pills: [pill("vpn", .right, 100)])
+        let r = LayoutEngine.layout(input)
+        let vpnEnd = r.placement("vpn").map { $0.x + $0.width } ?? width
+        XCTAssertLessThanOrEqual(vpnEnd, realFirstStatusX - 10)
+    }
 }

@@ -479,6 +479,7 @@ struct RuleEditor: View {
             }
             Section("And its value") {
                 TextField("Is the measure", text: text($rule.metric), prompt: Text("steps, stand, battery, any metric name"))
+                TextField("Is in state", text: text($rule.state), prompt: Text("ON, OFF, WI-FI, CRITICAL"))
                 TextField("Is below", text: number($rule.below))
                 TextField("Is at least", text: number($rule.atLeast))
                 TextField("Is above", text: number($rule.above))

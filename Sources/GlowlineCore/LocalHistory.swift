@@ -3,6 +3,11 @@ import Foundation
 public struct SeriesPoint: Codable, Equatable, Sendable {
     public var t: Int
     public var v: Double
+
+    public init(t: Int, v: Double) {
+        self.t = t
+        self.v = v
+    }
 }
 
 public struct SeriesAgg: Codable, Equatable, Sendable {
@@ -31,6 +36,7 @@ public struct SeriesAgg: Codable, Equatable, Sendable {
 public enum SeriesKind: String, Codable, Sendable {
     case gauge
     case total
+    case state
 
     static let totals: Set<String> = [
         "steps", "energy", "distance", "stand", "exercise", "sleep", "workouts", "mindful", "water", "flights", "sessions", "sitting",
@@ -48,6 +54,8 @@ public struct LocalSeries: Codable, Equatable, Sendable {
     public static let minuteSpan = 48 * 60
     public static let hourSpan = 90 * 24
     public static let dayLimit = 3660
+    public static let transitionLimit = 20000
+    public static let gap = 300
 
     public var source: String
     public var id: String
@@ -57,6 +65,9 @@ public struct LocalSeries: Codable, Equatable, Sendable {
     public var minutes: [SeriesPoint]
     public var hours: [SeriesAgg]
     public var days: [SeriesAgg]
+    public var transitions: [SeriesPoint]?
+    public var states: [String]?
+    public var seen: Int?
 
     public init(source: String, id: String, kind: SeriesKind, unit: String = "", label: String = "") {
         self.source = source
@@ -69,9 +80,72 @@ public struct LocalSeries: Codable, Equatable, Sendable {
         days = []
     }
 
-    public var isEmpty: Bool { days.isEmpty && hours.isEmpty && minutes.isEmpty }
+    public var isEmpty: Bool { days.isEmpty && hours.isEmpty && minutes.isEmpty && (transitions ?? []).isEmpty }
 
-    public var points: Int { minutes.count + hours.count + days.count }
+    public var points: Int { minutes.count + hours.count + days.count + (transitions?.count ?? 0) }
+
+    public var since: Date? {
+        if kind == .state {
+            return transitions?.first { $0.v >= 0 }.map { Date(timeIntervalSince1970: TimeInterval($0.t)) }
+        }
+        var first: Int?
+        if let m = minutes.first { first = m.t * 60 }
+        if let h = hours.first { first = Swift.min(first ?? Int.max, h.t * 3600) }
+        if let d = days.first, let f = first, d.t < f - 86400 { first = d.t }
+        if first == nil, let d = days.first { first = d.t }
+        return first.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    }
+
+    public var seenAt: Date? { seen.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
+
+    public mutating func recordState(_ value: Double, at now: Date) {
+        guard value.isFinite else { return }
+        if kind != .state { migrateToState() }
+        let stamp = Int(now.timeIntervalSince1970)
+        let state = Double(Int(value.rounded()))
+        var list = transitions ?? []
+        if let last = list.last, last.t > stamp { return }
+        if let seen, stamp - seen > LocalSeries.gap, let last = list.last, last.v >= 0 {
+            list.append(SeriesPoint(t: Swift.max(last.t + 1, Swift.min(seen + 60, stamp - 1)), v: Double(StateTimeline.unknown)))
+        }
+        if list.last?.v != state { list.append(SeriesPoint(t: stamp, v: state)) }
+        if list.count > LocalSeries.transitionLimit { list.removeFirst(list.count - LocalSeries.transitionLimit) }
+        transitions = list
+        seen = stamp
+    }
+
+    public mutating func migrateToState() {
+        guard kind != .state else { return }
+        var list: [SeriesPoint] = []
+        var end: Int?
+        func push(_ t: Int, _ v: Double) {
+            if let last = list.last {
+                if last.v == v { return }
+                if t <= last.t { return }
+            }
+            list.append(SeriesPoint(t: t, v: v))
+        }
+        let firstMinute = minutes.first.map { $0.t * 60 }
+        for h in hours {
+            let start = h.t * 3600
+            if let f = firstMinute, start + 3600 > f { break }
+            if let e = end, start > e { push(e, Double(StateTimeline.unknown)) }
+            push(start, h.lo == h.hi ? Double(Int(h.lo.rounded())) : Double(StateTimeline.unknown))
+            end = start + 3600
+        }
+        for m in minutes {
+            let at = m.t * 60
+            if let e = end, at - e > LocalSeries.gap { push(e, Double(StateTimeline.unknown)) }
+            push(at, Double(Int(m.v.rounded())))
+            end = at + 60
+        }
+        kind = .state
+        transitions = list
+        seen = end.map { $0 - 60 } ?? seen
+        minutes = []
+        hours = []
+        days = []
+    }
 
     public mutating func record(_ value: Double, at now: Date, calendar: Calendar) {
         guard value.isFinite else { return }
@@ -244,7 +318,7 @@ public struct LocalHistoryBook: Sendable {
 
     @discardableResult
     public mutating func record(source: String, id: String, metric: String?, value: Double, unit: String?, label: String?, goal: Double?,
-                                at now: Date, calendar: Calendar) -> Bool {
+                                nature: Nature? = nil, states: [String]? = nil, at now: Date, calendar: Calendar) -> Bool {
         let key = LocalHistoryBook.key(source, id)
         var s: LocalSeries
         if let existing = series[key] {
@@ -252,11 +326,19 @@ public struct LocalHistoryBook: Sendable {
         } else {
             guard series.count < LocalHistoryBook.overall,
                   series.values.filter({ $0.source == source }).count < LocalHistoryBook.perSource else { return false }
-            s = LocalSeries(source: source, id: id, kind: SeriesKind.of(source: source, id: id, metric: metric, goal: goal))
+            s = LocalSeries(source: source, id: id, kind: Nature.of(source: source, id: id, metric: metric, goal: goal, declared: nature).seriesKind)
         }
         if let unit, !unit.isEmpty { s.unit = unit }
         if let label, !label.isEmpty { s.label = label }
-        s.record(value, at: now, calendar: calendar)
+        let state = Nature.of(source: source, id: id, metric: metric, goal: goal, declared: nature) == .state
+        if state {
+            if let names = Nature.states(source: source, id: id, declared: states) { s.states = names }
+            s.recordState(value, at: now)
+        } else if s.kind == .state {
+            return false
+        } else {
+            s.record(value, at: now, calendar: calendar)
+        }
         series[key] = s
         dirty.insert(key)
         return true

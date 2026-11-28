@@ -104,9 +104,34 @@ final class ReadingSourcesTests: XCTestCase {
         let r = NetworkReading.readings(NetworkState(online: true, link: .wifi, tunnel: true))
         XCTAssertEqual(r.map(\.id), ["online", "vpn"])
         XCTAssertEqual(r.map(\.text), ["WI-FI", "ON"])
+        XCTAssertEqual(r[0].pill(source: "network", zone: .right).body, "WI-FI")
+        XCTAssertEqual(r[1].pill(source: "network", zone: .right).body, "VPN ON")
+        XCTAssertEqual(r[1].nature, .state)
         let off = NetworkReading.readings(NetworkState(online: false, link: .none, tunnel: false))
         XCTAssertEqual(off.map(\.text), ["OFFLINE", "OFF"])
+        XCTAssertEqual(off[0].pill(source: "network", zone: .right).body, "OFFLINE")
+        XCTAssertEqual(off[1].pill(source: "network", zone: .right).body, "VPN OFF")
         XCTAssertEqual(off[0].value, 0)
+    }
+
+    func testStateRulesMatchByStateNameAndWireRoundTrip() throws {
+        let wire = #"{"op":"pill","source":"custom","id":"vpn","value":0,"label":"VPN","nature":"state","states":["OFF","ON"]}"#
+        let parsed = try Command.parse(wire)
+        guard case let .data(d) = parsed else { return XCTFail("expected data pill") }
+        XCTAssertEqual(d.nature, .state)
+        XCTAssertEqual(d.states, ["OFF", "ON"])
+        XCTAssertEqual(d.stateName, "OFF")
+        XCTAssertEqual(d.body, "VPN OFF")
+        let round = try Command.parse(parsed.line)
+        XCTAssertEqual(round, parsed)
+
+        let store = Store()
+        store.apply(parsed, now: t0)
+        var set = RuleSet()
+        set.rules = [Rule(id: "vpn-off", name: "VPN off", source: "custom", metric: "vpn", state: "off", action: .restyle, setKind: .needs, template: "{label} {state}!")]
+        let shown = Engine(set).present(store.snapshot().pills)
+        XCTAssertEqual(shown.first?.kind, .needs)
+        XCTAssertEqual(shown.first?.body, "VPN OFF!")
     }
 
     func testFocusTimerRunsPausesAndFinishes() {

@@ -4,6 +4,8 @@ public enum MenuEstimate {
     public static let appleMenuEnd: Double = 43
     public static let titlePadding: Double = 21
     public static let unknownAllowance: Double = 70
+    public static let edgeSafetyMargin: Double = 16
+    public static let exactStatusMargin: Double = 6
 
     public static let generic = ["File", "Edit", "View", "Window", "Help"]
 
@@ -47,5 +49,11 @@ public enum MenuEstimate {
     public static func end(appNameWidth: Double, titleWidths: [Double], known: Bool) -> Double {
         let menus = titleWidths.reduce(0) { $0 + $1 + titlePadding }
         return appleMenuEnd + appNameWidth + titlePadding + menus + (known ? 0 : unknownAllowance)
+    }
+
+    public static func statusWidth(edgeX: Double, screenWidth: Double, exact: Bool) -> Double {
+        guard screenWidth > 0 else { return 0 }
+        let pad = exact ? exactStatusMargin : edgeSafetyMargin
+        return min(screenWidth, max(0, screenWidth - edgeX) + pad)
     }
 }

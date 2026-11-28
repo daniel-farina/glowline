@@ -139,4 +139,64 @@ final class LocalHistoryTests: XCTestCase {
         let back = try JSONDecoder().decode(LocalSeries.self, from: try JSONEncoder().encode(s))
         XCTAssertEqual(back, s)
     }
+
+    func testNatureInferenceAndStateTimelineMath() {
+        XCTAssertEqual(Nature.of(source: "network", id: "vpn", metric: "vpn", goal: nil, declared: nil), .state)
+        XCTAssertEqual(Nature.of(source: "network", id: "online", metric: "online", goal: nil, declared: nil), .state)
+        XCTAssertEqual(Nature.of(source: "system", id: "pressure", metric: "pressure", goal: nil, declared: nil), .state)
+        XCTAssertEqual(Nature.of(source: "system", id: "thermal", metric: "thermal", goal: nil, declared: nil), .state)
+        XCTAssertEqual(Nature.of(source: "system", id: "cpu", metric: "cpu", goal: nil, declared: nil), .gauge)
+        XCTAssertEqual(Nature.of(source: "health", id: "steps", metric: "steps", goal: 8000, declared: nil), .quantity)
+        XCTAssertEqual(Nature.of(source: "custom", id: "door", metric: nil, goal: nil, declared: .state), .state)
+        XCTAssertEqual(Nature.states(source: "network", id: "vpn", declared: nil), ["OFF", "ON"])
+
+        var s = LocalSeries(source: "network", id: "vpn", kind: .state)
+        s.states = ["OFF", "ON"]
+        s.recordState(1, at: at(1, 8, 0))
+        s.recordState(1, at: at(1, 8, 1))
+        s.recordState(0, at: at(1, 8, 3))
+        s.recordState(1, at: at(1, 8, 4))
+        XCTAssertEqual(s.transitions?.count, 3)
+        XCTAssertEqual(s.since, at(1, 8, 0))
+        XCTAssertEqual(s.seenAt, at(1, 8, 4))
+        let spans = StateTimeline.spans(s.transitions ?? [], from: at(1, 8, 0), to: at(1, 8, 5), seen: at(1, 8, 5))
+        let shares = StateTimeline.shares(spans)
+        XCTAssertEqual(shares.first?.state, 1)
+        XCTAssertEqual(shares.first?.share ?? 0, 0.8, accuracy: 0.001)
+        let changes = StateTimeline.changes(spans)
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(changes[0].from, 1)
+        XCTAssertEqual(changes[0].to, 0)
+        XCTAssertEqual(StateTimeline.current(s.transitions ?? [])?.state, 1)
+        XCTAssertEqual(StateTimeline.length(45), "under a minute")
+        XCTAssertEqual(StateTimeline.length(900), "15 min")
+        XCTAssertEqual(StateTimeline.length(5400), "1 h 30 min")
+        XCTAssertEqual(StateTimeline.percent(0.924), "92%")
+        XCTAssertEqual(StateTimeline.percent(0.004), "<1%")
+        XCTAssertEqual(StateTimeline.percent(0.996), ">99%")
+    }
+
+    func testStateTransitionsInsertUnknownAcrossGapsAndMigrateFromNumericSamples() {
+        var s = LocalSeries(source: "network", id: "vpn", kind: .gauge)
+        s.record(1, at: at(1, 8, 0), calendar: calendar)
+        s.record(1, at: at(1, 8, 1), calendar: calendar)
+        s.record(0, at: at(1, 8, 2), calendar: calendar)
+        s.record(1, at: at(1, 9, 0), calendar: calendar)
+        s.migrateToState()
+        XCTAssertEqual(s.kind, .state)
+        XCTAssertTrue(s.minutes.isEmpty)
+        XCTAssertTrue(s.hours.isEmpty)
+        XCTAssertTrue(s.days.isEmpty)
+        let states = (s.transitions ?? []).map { Int($0.v) }
+        XCTAssertEqual(states, [1, 0, StateTimeline.unknown, 1])
+
+        var book = LocalHistoryBook()
+        XCTAssertTrue(book.record(source: "network", id: "vpn", metric: "vpn", value: 1, unit: nil, label: "VPN", goal: nil,
+                                  nature: .state, states: ["OFF", "ON"], at: at(1, 10, 0), calendar: calendar))
+        XCTAssertTrue(book.record(source: "network", id: "vpn", metric: "vpn", value: 0, unit: nil, label: "VPN", goal: nil,
+                                  nature: .state, states: ["OFF", "ON"], at: at(1, 10, 20), calendar: calendar))
+        let stored = book.get("network", "vpn")!
+        XCTAssertEqual(stored.kind, .state)
+        XCTAssertEqual((stored.transitions ?? []).map { Int($0.v) }, [1, StateTimeline.unknown, 0])
+    }
 }
