@@ -138,7 +138,7 @@ struct PillPainter {
                 let sh = CAGradientLayer()
                 sh.frame = clip.bounds
                 let tone = look.style == "solid" ? white : c
-                sh.colors = [fade(tone, 0), fade(tone, 0.45), fade(tone, 0)]
+                sh.colors = [fade(tone, 0), fade(tone, capsule ? 0.45 : 0.22), fade(tone, 0)]
                 sh.startPoint = CGPoint(x: 0, y: 0.5)
                 sh.endPoint = CGPoint(x: 1, y: 0.5)
                 sh.locations = [-0.4, -0.2, 0]

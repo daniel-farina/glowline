@@ -14,7 +14,11 @@ func darker(_ c: CGColor, _ k: CGFloat) -> CGColor {
 }
 
 func spread(_ i: Int, _ n: Int) -> Double {
-    Double((i * 7919 + 104729) % 1000) / 1000 * Double(n)
+    var v = UInt64(truncatingIfNeeded: i &+ 1) &* 0x9E3779B97F4A7C15
+    v ^= v >> 29
+    v = v &* 0xBF58476D1CE4E5B9
+    v ^= v >> 32
+    return Double(v % 100_000) / 100_000 * Double(n)
 }
 
 final class StripPainter {
@@ -88,7 +92,7 @@ final class StripPainter {
         return g
     }
 
-    func comet(_ color: CGColor, _ dur: CFTimeInterval, leftToRight: Bool, _ t: CGFloat, size: CGFloat = 0.16, halo withHalo: Bool = true, ease: CAMediaTimingFunctionName = .easeInEaseOut, offset: Double = 0) {
+    func comet(_ color: CGColor, _ dur: CFTimeInterval, leftToRight: Bool, _ t: CGFloat, size: CGFloat = 0.16, halo withHalo: Bool = true, soft: Bool = false, ease: CAMediaTimingFunctionName = .easeInEaseOut, offset: Double = 0) {
         let w = W * size
         let head = CAGradientLayer()
         head.frame = CGRect(x: 0, y: H - t, width: w, height: t)
@@ -105,6 +109,12 @@ final class StripPainter {
             halo.locations = [0, 0.45, 1]
             halo.startPoint = CGPoint(x: leftToRight ? 0.85 : 0.15, y: 0.5)
             halo.endPoint = CGPoint(x: leftToRight ? 1.5 : -0.5, y: 1)
+            if soft {
+                let r = min(w, 60)
+                halo.frame = CGRect(x: (leftToRight ? w : 0) - r, y: H - 20 * gl, width: r * 2, height: 40 * gl)
+                halo.startPoint = CGPoint(x: 0.5, y: 0.5)
+                halo.endPoint = CGPoint(x: 1, y: 1)
+            }
             layers.insert(halo, at: 0)
         }
         for l in layers {
@@ -349,7 +359,7 @@ final class StripPainter {
         }
         for i in 0..<10 {
             let dur = d(1.3 + spread(i, 1) * 2.2)
-            comet(lit(i), dur, leftToRight: i % 4 != 3, 1.5 + x, size: 0.03 + CGFloat(spread(i + 5, 1)) * 0.05, halo: i % 3 == 0, ease: .linear, offset: spread(i + 9, 1) * dur)
+            comet(lit(i), dur, leftToRight: i % 4 != 3, 1.5 + x, size: 0.03 + CGFloat(spread(i + 5, 1)) * 0.05, halo: i % 3 == 0, soft: true, ease: .linear, offset: spread(i + 9, 1) * dur)
         }
     }
 
@@ -438,7 +448,7 @@ final class StripPainter {
         host.addSublayer(fill)
         fill.add(loop("transform.scale.x", 0.0, 1.0, dur), forKey: "fill")
         if reduced { return }
-        comet(white, dur, leftToRight: true, 2 + x, size: 0.03, halo: true, ease: .linear)
+        comet(white, dur, leftToRight: true, 2 + x, size: 0.03, halo: true, soft: true, ease: .linear)
     }
 
     private func sparkle(_ reduced: Bool) {
