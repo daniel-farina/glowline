@@ -31,8 +31,10 @@ final class SettingsModel: ObservableObject {
     @Published var sittingEnabled = true
     @Published var calendarEnabled = false
     @Published var calendarNote = ""
+    @Published var healthEnabled = false
+    @Published var healthNote = ""
 
-    func load(set: RuleSet, rows: [SourceRow], error: String?, settings: Settings, calendarNote: String) {
+    func load(set: RuleSet, rows: [SourceRow], error: String?, settings: Settings, calendarNote: String, healthNote: String) {
         loading = true
         if self.set != set { self.set = set }
         if self.rows != rows { self.rows = rows }
@@ -43,6 +45,8 @@ final class SettingsModel: ObservableObject {
         if sittingEnabled != settings.sittingEnabled { sittingEnabled = settings.sittingEnabled }
         if calendarEnabled != settings.calendarEnabled { calendarEnabled = settings.calendarEnabled }
         if self.calendarNote != calendarNote { self.calendarNote = calendarNote }
+        if healthEnabled != settings.healthEnabled { healthEnabled = settings.healthEnabled }
+        if self.healthNote != healthNote { self.healthNote = healthNote }
         if let s = selected, !set.rules.contains(where: { $0.id == s }) { selected = nil }
         loading = false
     }
@@ -52,12 +56,14 @@ final class SettingsModel: ObservableObject {
             switch row.name {
             case "sitting": return self.sittingEnabled
             case CalendarPill.source: return self.calendarEnabled
+            case HealthStatus.source: return self.healthEnabled
             default: return self.set.sources[row.name]?.enabled ?? true
             }
         }, set: { on in
             switch row.name {
             case "sitting": self.controller?.setSitting(on)
             case CalendarPill.source: self.controller?.setCalendar(on)
+            case HealthStatus.source: self.controller?.setHealth(on)
             default: self.prefs(row.name) { $0.enabled = on }
             }
         })
@@ -77,6 +83,7 @@ final class SettingsModel: ObservableObject {
 
     func detail(_ row: SourceRow) -> String {
         if row.name == CalendarPill.source { return calendarNote }
+        if row.name == HealthStatus.source { return healthNote }
         if row.last.isEmpty { return row.name == "sitting" ? "Reminds you to move after a long stretch at the keyboard" : "Nothing received since Glowline started" }
         guard let at = row.at else { return row.last }
         let f = DateFormatter()

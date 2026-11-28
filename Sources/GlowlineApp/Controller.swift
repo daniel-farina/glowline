@@ -35,6 +35,10 @@ final class Settings {
         get { d.bool(forKey: "calendarEnabled") }
         set { d.set(newValue, forKey: "calendarEnabled") }
     }
+    var healthEnabled: Bool {
+        get { d.bool(forKey: "healthEnabled") }
+        set { d.set(newValue, forKey: "healthEnabled") }
+    }
     var knownSources: [String] {
         get { d.stringArray(forKey: "knownSources") ?? [] }
         set { d.set(newValue, forKey: "knownSources") }
@@ -52,7 +56,7 @@ final class Settings {
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let own = Engine.reserved
     static let testSource = Engine.reserved + ".test"
-    static let builtIn = ["sitting", CalendarPill.source]
+    static let builtIn = ["sitting", CalendarPill.source, HealthStatus.source]
 
     let settings = Settings()
     let store = Store()
@@ -69,6 +73,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var tracker = SittingTracker(threshold: 3600, breakLength: 300)
     var calendar: CalendarSource?
     var calendarText: String?
+    var health: HealthBridge?
     var demoRun = 0
     var ticks = 0
     var signals: [DispatchSourceSignal] = []
@@ -109,6 +114,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in self?.sitting() }
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.calendarTick() }
         if settings.calendarEnabled { setCalendar(true) }
+        health = HealthBridge(
+            deliver: { [weak self] lines in self?.healthLines(lines) },
+            moved: { [weak self] in self?.healthMoved() },
+            changed: { [weak self] in self?.syncModel() })
+        if settings.healthEnabled { setHealth(true) }
         if let tab = ProcessInfo.processInfo.environment["GLOWLINE_OPEN_SETTINGS"], !tab.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showSettings(tab: tab) }
         }
@@ -117,6 +127,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ n: Notification) {
         server?.stop()
     }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        health?.refresh()
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 
     func build() {
         bars.forEach { $0.window.close() }
@@ -128,7 +144,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func tick() {
         ticks += 1
         var changed = store.expire(now: Date())
-        if ticks % 4 == 0 { loadRules() }
+        if ticks % 4 == 0 {
+            loadRules()
+            if let health, health.on != settings.healthEnabled { setHealth(settings.healthEnabled) }
+        }
         if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
         if changed { render() }
     }
@@ -171,15 +190,20 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func status() -> [String: Any] {
         var o = store.status()
-        if var sources = o["sources"] as? [String: [String: Any]], var cal = sources[CalendarPill.source] {
-            cal["pills"] = ((cal["pills"] as? [[String: Any]]) ?? []).map { p -> [String: Any] in
-                var p = p
-                p["text"] = "(hidden)"
-                return p
+        if var sources = o["sources"] as? [String: [String: Any]] {
+            for name in [CalendarPill.source, HealthStatus.source] {
+                guard var one = sources[name] else { continue }
+                one["pills"] = ((one["pills"] as? [[String: Any]]) ?? []).map { p -> [String: Any] in
+                    var p = p
+                    p["text"] = "(hidden)"
+                    return p
+                }
+                sources[name] = one
             }
-            sources[CalendarPill.source] = cal
             o["sources"] = sources
         }
+        let h = health?.status ?? .off
+        o["health"] = ["enabled": settings.healthEnabled, "state": h.rawValue, "detail": h.text]
         o["effect"] = engine.effect(store.effects, now: Date()).rawValue
         o["paused"] = settings.paused
         o["reducedMotion"] = reduced
@@ -202,6 +226,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch source {
         case "sitting": return settings.sittingEnabled
         case CalendarPill.source: return settings.calendarEnabled
+        case HealthStatus.source: return settings.healthEnabled
         default: return engine.set.sources[source]?.enabled ?? true
         }
     }
@@ -266,7 +291,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func syncModel() {
-        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote())
+        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: (health?.status ?? .off).text)
     }
 
     func calendarNote() -> String {
@@ -355,6 +380,33 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
+    func setHealth(_ on: Bool) {
+        settings.healthEnabled = on
+        if !on { store.apply(.clear(source: HealthStatus.source), now: Date()) }
+        health?.set(on)
+        if on && HealthBridge.pushes { NSApp.registerForRemoteNotifications() }
+        syncModel()
+        render()
+    }
+
+    func healthLines(_ lines: [String]) {
+        guard settings.healthEnabled else { return }
+        for line in lines {
+            guard let c = try? Command.parse(line) else { continue }
+            if case let .pill(source, id, kind, _, zone, ttl, open) = c {
+                post(c, note: .pill(source: source, id: id, kind: kind, text: "today's numbers", zone: zone, ttl: ttl, open: open))
+            } else {
+                post(c)
+            }
+        }
+        render()
+    }
+
+    func healthMoved() {
+        tracker.moved()
+        sitting()
+    }
+
     func demo() {
         demoRun += 1
         let run = demoRun
@@ -412,6 +464,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Reduced motion", #selector(toggleReduced), on: settings.reducedMotion)
         add("Follow system Reduce Motion", #selector(toggleFollow), on: settings.followSystemMotion)
         add("Sitting reminder", #selector(toggleSitting), on: settings.sittingEnabled)
+        add("Health from iPhone", #selector(toggleHealth), on: settings.healthEnabled)
         m.addItem(.separator())
         add("Strip thickness 1", #selector(setThickness(_:)), on: settings.thickness == 1, tag: 1)
         add("Strip thickness 2", #selector(setThickness(_:)), on: settings.thickness == 2, tag: 2)
@@ -456,6 +509,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleFollow() { setFollow(!settings.followSystemMotion) }
 
     @objc func toggleSitting() { setSitting(!settings.sittingEnabled) }
+
+    @objc func toggleHealth() { setHealth(!settings.healthEnabled) }
 
     @objc func setThickness(_ sender: NSMenuItem) { setThickness(to: sender.tag) }
 

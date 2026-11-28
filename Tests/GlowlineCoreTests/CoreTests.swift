@@ -167,3 +167,42 @@ final class CoreTests: XCTestCase {
         }
     }
 }
+
+final class HealthStatusTests: XCTestCase {
+    func testOffWinsOverEverything() {
+        XCTAssertEqual(HealthStatus.resolve(enabled: false, entitled: true, account: .available, outcome: .today), .off)
+    }
+
+    func testUnsignedBuildIsNamedBeforeAnyCloudState() {
+        XCTAssertEqual(HealthStatus.resolve(enabled: true, entitled: false, account: .unknown, outcome: .pending), .unsigned)
+        XCTAssertEqual(HealthStatus.resolve(enabled: true, entitled: false, account: .signedOut, outcome: .failed), .unsigned)
+    }
+
+    func testSignedOutBeatsLoadResults() {
+        XCTAssertEqual(HealthStatus.resolve(enabled: true, entitled: true, account: .signedOut, outcome: .failed), .signedOut)
+    }
+
+    func testLoadResultsMapToStates() {
+        let cases: [(HealthStatus.Outcome, HealthStatus)] = [(.pending, .checking), (.missing, .waiting), (.old, .stale), (.today, .live), (.failed, .error)]
+        for (outcome, want) in cases {
+            XCTAssertEqual(HealthStatus.resolve(enabled: true, entitled: true, account: .available, outcome: outcome), want)
+            XCTAssertEqual(HealthStatus.resolve(enabled: true, entitled: true, account: .unknown, outcome: outcome), want)
+        }
+    }
+
+    func testEveryStateHasItsOwnText() {
+        let texts = HealthStatus.allCases.map(\.text)
+        XCTAssertEqual(Set(texts).count, texts.count)
+        XCTAssertFalse(texts.contains(""))
+    }
+
+    func testMovementRestartsTheSittingClock() {
+        var t = SittingTracker(threshold: 60, breakLength: 30)
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertNil(t.tick(idle: 0, now: start))
+        XCTAssertNotNil(t.tick(idle: 1, now: start.addingTimeInterval(90)))
+        t.moved()
+        XCTAssertNil(t.tick(idle: 1, now: start.addingTimeInterval(91)))
+        XCTAssertNotNil(t.tick(idle: 1, now: start.addingTimeInterval(160)))
+    }
+}

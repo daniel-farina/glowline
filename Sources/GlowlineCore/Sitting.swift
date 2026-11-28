@@ -20,6 +20,10 @@ public struct SittingTracker {
         return sat >= threshold ? sat : nil
     }
 
+    public mutating func moved() {
+        activeSince = nil
+    }
+
     public static func label(_ sat: TimeInterval) -> String {
         sat < 60 ? "SITTING \(Int(sat)) SEC, MOVE" : "SITTING \(Int(sat / 60)) MIN, MOVE"
     }
