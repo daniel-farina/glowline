@@ -67,11 +67,12 @@ glowline notify --title Deploy --text "api is live" --kind done
 glowline clear --source build
 glowline status
 glowline styles
-glowline theme aurora
-glowline profile deep-work
+glowline theme apply aurora
+glowline profile export setup.json
 glowline doctor
 glowline icons battery
 glowline water 0.5l
+glowline water presets
 glowline demo
 ```
 
@@ -80,8 +81,8 @@ glowline demo
 - Kinds: `info`, `working`, `needs`, `blocked`, `critical`, `done`, `magenta`, `violet`. Zones: `left`, `center`, `right`.
 - `--ttl SECONDS` removes a pill or an effect by itself; `0` means until removed. `--open URL` stores a link with a pill.
 - `glowline notify` posts one pill from the source `notify` that leaves after 10 seconds.
-- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `1l`, `1.5l`, `"1 glass"`, `undo`). Click the Water pill for one-click Sip (100 ml), Cup (250 ml), Glass (350 ml), 0.5 L, 1 L, and 1.5 L presets; the iPhone app writes entries to Apple Health. See [docs/health.md](docs/health.md).
-- `glowline theme` switches built in visual themes (`cyberpunk`, `macos`, `aurora`, `minimal`, `terminal`). `glowline profile` switches saved pill and rule sets, and `glowline doctor` checks socket, permissions, plugins and health sync status.
+- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `1l`, `1.5l`, `"1 glass"`, `undo`, and `presets` to customize quick-log buttons). Click the Water pill for one-click Sip (100 ml), Cup (250 ml), Glass (350 ml), 0.5 L, 1 L, and 1.5 L presets; the iPhone app writes entries to Apple Health. See [docs/health.md](docs/health.md).
+- `glowline theme list` and `glowline theme apply <id>` switch built in visual themes (`cyberpunk`, `macos-native`, `aurora`, `minimal`, `terminal`, `focus-zen`). `glowline profile export <file>` and `glowline profile import <file>` share or restore saved setups, and `glowline doctor` checks socket, permissions, plugins and health sync status.
 - Executable script plugins in `~/Library/Application Support/Glowline/plugins/` can emit newline-delimited protocol JSON on a schedule.
 - `glowline send '<json>'` sends one raw protocol line and prints the status.
 - `glowline --help` lists everything.
