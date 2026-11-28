@@ -17,6 +17,8 @@ final class ChartWindow {
 
     private var panel: ChartPanel?
     private var state: ChartState?
+    private var host: NSHostingView<ChartView>?
+    private var anchor: NSRect = .zero
     private var monitors: [Any] = []
     private var closedKey: String?
     private var closedAt = Date.distantPast
@@ -31,17 +33,26 @@ final class ChartWindow {
         }
         if closedKey == key, Date().timeIntervalSince(closedAt) < 0.4 { return }
         close()
+        self.anchor = anchor
         let s = ChartState(input: input, range: ChartWindow.firstRange(input))
-        let host = NSHostingView(rootView: ChartView(state: s))
-        let size = ChartView.size
-        host.frame = NSRect(origin: .zero, size: size)
-        var x = anchor.midX - size.width / 2
-        var y = anchor.minY - size.height - 8
-        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main {
-            x = min(max(screen.frame.minX + 8, x), screen.frame.maxX - size.width - 8)
-            y = max(screen.visibleFrame.minY + 8, y)
-        }
-        let p = ChartPanel(contentRect: NSRect(x: x, y: y, width: size.width, height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        s.onSizeChange = { [weak self] in self?.fit() }
+        let hosting = NSHostingView(rootView: ChartView(state: s))
+        let size = ChartWindow.panelSize(for: hosting)
+        let frame = ChartWindow.frame(size: size, anchor: anchor)
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 12
+        effect.layer?.masksToBounds = true
+        effect.layer?.borderWidth = 0.5
+        effect.layer?.borderColor = NSColor.separatorColor.cgColor
+        effect.autoresizingMask = [.width, .height]
+        hosting.frame = effect.bounds
+        hosting.autoresizingMask = [.width, .height]
+        effect.addSubview(hosting)
+        let p = ChartPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
@@ -50,9 +61,10 @@ final class ChartWindow {
         p.isReleasedWhenClosed = false
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 5)
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        p.contentView = host
+        p.contentView = effect
         panel = p
         state = s
+        host = hosting
         self.key = key
         p.alphaValue = input.reduced ? 1 : 0
         p.makeKeyAndOrderFront(nil)
@@ -81,7 +93,40 @@ final class ChartWindow {
         }
     }
 
+    private func fit() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let p = self.panel, let h = self.host else { return }
+            h.layoutSubtreeIfNeeded()
+            let size = ChartWindow.panelSize(for: h)
+            let next = ChartWindow.frame(size: size, anchor: self.anchor)
+            if abs(p.frame.height - next.height) > 1 || abs(p.frame.width - next.width) > 1 {
+                p.setFrame(next, display: true)
+            }
+        }
+    }
+
+    private static func panelSize(for hosting: NSHostingView<ChartView>) -> CGSize {
+        hosting.frame = NSRect(origin: .zero, size: CGSize(width: ChartView.width, height: 10))
+        hosting.layoutSubtreeIfNeeded()
+        let fit = hosting.fittingSize
+        return CGSize(width: ChartView.width, height: min(580, max(240, ceil(fit.height))))
+    }
+
+    private static func frame(size: CGSize, anchor: NSRect) -> NSRect {
+        var x = anchor.midX - size.width / 2
+        var y = anchor.minY - size.height - 8
+        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main {
+            x = min(max(screen.frame.minX + 8, x), screen.frame.maxX - size.width - 8)
+            y = max(screen.visibleFrame.minY + 8, y)
+        }
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     static func firstRange(_ input: ChartInput) -> HistoryRange {
+        if let st = input.series?.state {
+            guard let first = st.since else { return .day }
+            return input.now.timeIntervalSince(first) >= 86400 ? .week : .day
+        }
         guard let h = input.series?.history else { return .week }
         if h.dayCount >= 2 { return .week }
         return (h.hourly ?? []).contains { $0 != nil } ? .day : .week
@@ -90,6 +135,7 @@ final class ChartWindow {
     func update(key: String, input: ChartInput) {
         guard self.key == key, let state else { return }
         state.input = input
+        fit()
     }
 
     func close() {
@@ -100,6 +146,7 @@ final class ChartWindow {
         closedAt = Date()
         panel = nil
         state = nil
+        host = nil
         key = nil
         p.orderOut(nil)
         p.close()
@@ -118,32 +165,59 @@ extension Controller {
         return canChart(p) && HistoryKeeper.shared.chartOn(p)
     }
 
+    func chartTitle(for p: Pill) -> String {
+        let metric = p.metric ?? p.id
+        if p.source == HealthStatus.source, let m = HealthMetric(rawValue: metric) { return m.title }
+        switch p.source + "/" + p.id {
+        case "network/vpn": return "VPN"
+        case "network/online": return "Network"
+        case "system/cpu": return "CPU"
+        case "system/memory": return "Memory"
+        case "system/pressure": return "Memory Pressure"
+        case "system/disk": return "Disk Free"
+        case "system/thermal": return "Thermal State"
+        case "battery/battery": return "Battery"
+        case "sitting/move", "sitting/sitting": return "Sitting"
+        case "weather/temperature": return "Temperature"
+        case "weather/condition": return "Sky"
+        default:
+            let raw = (p.label ?? "").isEmpty ? metric : (p.label ?? metric)
+            return raw.count <= 4 && raw == raw.uppercased() ? raw : raw.lowercased().capitalized
+        }
+    }
+
     func chartInput(_ p: Pill) -> ChartInput {
         let keeper = HistoryKeeper.shared
         let now = Date()
         let series = keeper.series(for: p, now: now)
         let health = p.source == HealthStatus.source
-        let metric = p.metric ?? p.id
-        var title = (p.label ?? "").isEmpty ? metric.uppercased() : (p.label ?? "").uppercased()
-        if health, let m = HealthMetric(rawValue: metric) { title = m.title.uppercased() }
+        let title = chartTitle(for: p)
+        let missingPhone = health && !(series?.fromPhone ?? false)
         var note = "Recorded on this Mac while the pill is on the bar."
         var hint: String? = "This Mac starts recording a value once its pill is on the bar. Check back in a minute."
         if let s = series {
-            if s.fromPhone {
+            if s.fromPhone, let h = s.history {
                 let f = DateFormatter()
                 f.dateStyle = .medium
                 f.timeStyle = .short
-                note = "From your iPhone, last sent " + f.string(from: s.history.updatedAt) + ". Stays in your iCloud and on this Mac."
+                note = "From your iPhone, last sent " + f.string(from: h.updatedAt) + ". Stays in your iCloud and on this Mac."
                 hint = nil
             } else if health {
-                note = "Recorded on this Mac. Turn on Share history in Glowline on your iPhone for the full past."
+                note = "Showing what this Mac recorded so far."
+                hint = nil
+            } else {
+                hint = nil
             }
         }
-        if health && series == nil {
-            hint = "Turn on Share history in Glowline on your iPhone, under What to share, to see the full past here."
+        if missingPhone {
+            hint = nil
         }
-        let color = NSColor(cgColor: tint(p.kind == .info ? .working : p.kind)) ?? .cyan
-        return ChartInput(title: title, icon: p.icon ?? "", accent: Color(nsColor: color), series: series, goal: p.goal, note: note, hint: hint, reduced: reduced, now: now)
+        let icon = Icons.resolve(p, set: IconPrefs.set)
+        return ChartInput(title: title, icon: icon, isHealth: health, missingPhoneHistory: missingPhone, series: series,
+                          goal: p.goal, note: note, hint: hint, reduced: reduced, now: now) { [weak self] in
+            HistoryKeeper.shared.refreshPhone(force: true)
+            self?.health?.refresh()
+        }
     }
 
     func showChart(_ p: Pill) {
@@ -194,7 +268,7 @@ struct HistoryControls: View {
             Text("\(keeper.localCount) recorded here, \(keeper.phoneCount) from your iPhone. iPhone history is switched on or off in the iPhone app.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Delete history...") { asking = true }
                 .confirmationDialog("Delete the history kept on this Mac?", isPresented: $asking) {

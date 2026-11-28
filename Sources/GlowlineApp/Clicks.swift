@@ -115,14 +115,17 @@ final class Tip {
         p.isReleasedWhenClosed = false
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 4)
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        let v = NSView()
+        let v = NSVisualEffectView()
+        v.material = .popover
+        v.blendingMode = .behindWindow
+        v.state = .active
         v.wantsLayer = true
-        v.layer?.backgroundColor = NSColor(white: 0.11, alpha: 0.97).cgColor
-        v.layer?.cornerRadius = 7
+        v.layer?.cornerRadius = 8
+        v.layer?.masksToBounds = true
         v.layer?.borderWidth = 0.5
-        v.layer?.borderColor = NSColor(white: 1, alpha: 0.16).cgColor
+        v.layer?.borderColor = NSColor.separatorColor.cgColor
         label.font = NSFont.systemFont(ofSize: 11.5)
-        label.textColor = NSColor(white: 0.94, alpha: 1)
+        label.textColor = .labelColor
         label.maximumNumberOfLines = 6
         label.lineBreakMode = .byWordWrapping
         v.addSubview(label)
@@ -274,25 +277,32 @@ extension Controller {
         let menu = NSMenu()
         menu.autoenablesItems = false
         var held: [MenuAction] = []
-        func add(_ title: String, to m: NSMenu, on: Bool = false, _ run: @escaping () -> Void) {
+        func add(_ title: String, to m: NSMenu, on: Bool = false, image: NSImage? = nil, _ run: @escaping () -> Void) {
             let action = MenuAction(run)
             held.append(action)
             let item = NSMenuItem(title: title, action: #selector(MenuAction.fire), keyEquivalent: "")
             item.target = action
             item.state = on ? .on : .off
+            item.image = image
             m.addItem(item)
         }
         let plain = p.source != "glowline.layout" && !Engine.exempt(p.source)
         if plain {
+            let spec = Icons.resolve(p, set: IconPrefs.set)
+            let header = NSMenuItem(title: pillMenuTitle(p, spec: spec), action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            header.image = IconPainter.menuImage(spec)
+            menu.addItem(header)
+            menu.addItem(.separator())
             let extra = pillActions[p.key] ?? []
-            for a in extra { add(a.title, to: menu) { [weak self] in _ = self?.openLink(a.open) } }
-            if Actions.url(p.open) != nil { add("Open", to: menu) { [weak self] in _ = self?.openLink(p.open) } }
+            for a in extra { add(a.title, to: menu, image: IconPainter.menuSymbol("arrow.up.right.square")) { [weak self] in _ = self?.openLink(a.open) } }
+            if Actions.url(p.open) != nil { add("Open", to: menu, image: IconPainter.menuSymbol("arrow.up.right.square")) { [weak self] in _ = self?.openLink(p.open) } }
             if !extra.isEmpty || Actions.url(p.open) != nil { menu.addItem(.separator()) }
             if p.source == HealthStatus.source && p.id == WaterAmount.metric {
                 for ml in waterChoices() {
-                    add("+" + WaterMath.amount(milliliters: ml), to: menu) { [weak self] in self?.clickWater(ml) }
+                    add("+" + WaterMath.amount(milliliters: ml), to: menu, image: IconPainter.menuSymbol("drop.fill")) { [weak self] in self?.clickWater(ml) }
                 }
-                add("Undo Last", to: menu) { [weak self] in
+                add("Undo Last", to: menu, image: IconPainter.menuSymbol("arrow.uturn.backward")) { [weak self] in
                     guard let self else { return }
                     let reply = self.undoWater()
                     if reply["ok"] as? Bool != true {
@@ -302,18 +312,19 @@ extension Controller {
                 menu.addItem(.separator())
             }
             if canChart(p) {
-                add("Show Chart", to: menu) { [weak self] in self?.showChart(p) }
+                add("Show Chart", to: menu, image: IconPainter.menuSymbol("chart.xyaxis.line")) { [weak self] in self?.showChart(p) }
                 menu.addItem(.separator())
             }
-            add("Hide This Pill", to: menu) { [weak self] in self?.hidePill(p) }
-            add("Hide Everything from \(p.source)", to: menu) { [weak self] in self?.hideSource(p.source) }
-            add("Mute for 1 Hour", to: menu) { [weak self] in self?.mute(p, seconds: 3600) }
+            add("Hide This Pill", to: menu, image: IconPainter.menuSymbol("eye.slash")) { [weak self] in self?.hidePill(p) }
+            add("Hide Everything from \(p.source)", to: menu, image: IconPainter.menuSymbol("eye.slash.circle")) { [weak self] in self?.hideSource(p.source) }
+            add("Mute for 1 Hour", to: menu, image: IconPainter.menuSymbol("bell.slash")) { [weak self] in self?.mute(p, seconds: 3600) }
             menu.addItem(.separator())
             let move = NSMenu()
             for (zone, title) in [(Zone.left, "Left"), (.center, "Center"), (.right, "Right")] {
                 add(title, to: move, on: p.zone == zone) { [weak self] in self?.movePill(p, to: zone) }
             }
             let moveItem = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
+            moveItem.image = IconPainter.menuSymbol("arrow.left.and.right")
             moveItem.submenu = move
             menu.addItem(moveItem)
             let forms = NSMenu()
@@ -322,12 +333,19 @@ extension Controller {
                 add(title, to: forms, on: p.pinned == form) { [weak self] in self?.setForm(p, form) }
             }
             let formItem = NSMenuItem(title: "Show as", action: nil, keyEquivalent: "")
+            formItem.image = IconPainter.menuSymbol("rectangle.compress.vertical")
             formItem.submenu = forms
             menu.addItem(formItem)
             menu.addItem(.separator())
         }
-        add("Glowline Settings...", to: menu) { [weak self] in self?.showSettings(tab: plain ? "pills:" + p.key : "pills") }
+        add("Glowline Settings...", to: menu, image: IconPainter.menuSymbol("gearshape")) { [weak self] in self?.showSettings(tab: plain ? "pills:" + p.key : "pills") }
         menuActions = held
         NSMenu.popUpContextMenu(menu, with: event, for: view)
+    }
+
+    func pillMenuTitle(_ p: Pill, spec: IconSpec?) -> String {
+        let name = chartTitle(for: p)
+        if case let .text(t)? = spec, !t.isEmpty { return "\(t) \(name)" }
+        return name
     }
 }

@@ -9,7 +9,7 @@ glowline: drive the Glowline strip and pills
   glowline pill add --id ID --text TEXT [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--open URL] [--source NAME]
       kinds: \(Kind.allCases.map(\.rawValue).joined(separator: ", "))
       zones: \(Zone.allCases.map(\.rawValue).joined(separator: ", "))
-  glowline pill add --id ID --value NUMBER [--metric NAME] [--unit UNIT] [--label LABEL] [--icon ICON] [--goal NUMBER] [--text TEXT] ...
+  glowline pill add --id ID --value NUMBER [--metric NAME] [--unit UNIT] [--label LABEL] [--icon ICON] [--goal NUMBER] [--nature quantity|gauge|state] [--states A,B,C] [--text TEXT] ...
       a measured pill: rules can judge its value, and the text is made from the value when left out
   glowline pill rm --id ID [--source NAME]
   glowline clear [--source NAME]
@@ -151,10 +151,14 @@ case "pill":
             return v
         }
         let value = number("value")
+        let nature: Nature? = flags["nature"].map { pick($0, "nature") }
+        let states: [String]? = flags["states"].map {
+            $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }.flatMap { $0.isEmpty ? nil : $0 }
         if value == nil && (flags["text"] ?? "").isEmpty { fail("a pill needs --text or --value") }
         send(.data(DataPill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: flags["text"],
                             zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"], metric: flags["metric"], value: value,
-                            unit: flags["unit"], label: flags["label"], icon: flags["icon"], goal: number("goal"))))
+                            unit: flags["unit"], label: flags["label"], icon: flags["icon"], goal: number("goal"), nature: nature, states: states)))
     case "add":
         send(.pill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: need("text"),
                    zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"]))

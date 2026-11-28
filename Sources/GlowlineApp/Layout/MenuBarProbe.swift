@@ -101,7 +101,7 @@ final class MenuBarProbe {
                     self.busy = false
                     if scan { self.lastStatus = status }
                     if let menus { fallback.menusEnd = menus - origin }
-                    if let status { fallback.statusWidth = width - (status - origin) }
+                    if let status { fallback.statusWidth = MenuEstimate.statusWidth(edgeX: status - origin, screenWidth: width, exact: true) }
                     fallback.exact = menus != nil
                     fallback.statusKnown = status != nil
                     self.publish(fallback)
@@ -131,7 +131,7 @@ final class MenuBarProbe {
         let end = MenuEstimate.end(appNameWidth: w(app?.localizedName ?? "Application", bold), titleWidths: found.titles.map { w($0, font) }, known: found.known)
         var probe = BarProbe(menusEnd: end, statusWidth: BarProbe.unknown.statusWidth, exact: false, statusKnown: false)
         if useEdge, let x = edgeX(), width > 0 {
-            probe.statusWidth = Swift.max(0, width - x)
+            probe.statusWidth = MenuEstimate.statusWidth(edgeX: x, screenWidth: width, exact: false)
             probe.statusKnown = true
         }
         return probe

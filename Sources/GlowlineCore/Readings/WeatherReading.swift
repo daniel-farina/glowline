@@ -103,7 +103,7 @@ public enum WeatherReading {
         let c = condition(w.code, day: w.day)
         let unit = w.fahrenheit ? "°F" : "°C"
         return [
-            Reading(id: "temperature", label: "TEMP", value: w.temperature, text: "\(Int(w.temperature.rounded()))\(unit)", unit: unit, icon: c.icon),
+            Reading(id: "temperature", label: "TEMP", value: w.temperature, text: "\(Int(w.temperature.rounded()))\(unit)", unit: unit, icon: c.icon, nature: .gauge),
             Reading(id: "condition", label: "SKY", value: Double(w.code), text: c.text, icon: c.icon),
         ]
     }

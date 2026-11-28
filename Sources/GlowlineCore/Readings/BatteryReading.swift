@@ -46,7 +46,7 @@ public enum BatteryReading {
     public static func reading(_ s: BatteryState) -> Reading {
         let icon = s.charging ? "⚡" : (s.percent <= lowAt && !s.plugged ? "🪫" : "🔋")
         let label = s.charging ? "CHARGING" : (s.plugged ? "PLUGGED" : "BATTERY")
-        return Reading(id: "battery", label: label, value: Double(s.percent), text: "\(s.percent)%", unit: "%", icon: icon)
+        return Reading(id: "battery", label: label, value: Double(s.percent), text: "\(s.percent)%", unit: "%", icon: icon, nature: .gauge)
     }
 
     public static func readings(_ list: [AccessoryBattery]) -> [Reading] {
@@ -61,7 +61,7 @@ public enum BatteryReading {
             case .other: icon = "🔋"
             }
             let id = n == 0 ? a.sort.rawValue : "\(a.sort.rawValue)\(n + 1)"
-            return Reading(id: "battery.\(id)", label: a.sort.rawValue.uppercased(), value: Double(a.percent), text: "\(a.percent)%", unit: "%", icon: icon)
+            return Reading(id: "battery.\(id)", label: a.sort.rawValue.uppercased(), value: Double(a.percent), text: "\(a.percent)%", unit: "%", icon: icon, nature: .gauge)
         }
     }
 }

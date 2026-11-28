@@ -261,6 +261,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         default: break
         }
         engine.route(command, now: now).forEach { store.apply($0, now: now) }
+        if case let .data(d) = command { HistoryKeeper.shared.note(d, now: now) }
         if window.visible { syncModel() }
     }
 
@@ -730,10 +731,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let from = r.source == "*" ? "sample" : r.source
         let sample: Command
         if r.measures {
-            let typed = Double(body.trimmingCharacters(in: .whitespaces))
-            let guess = r.atLeast ?? r.above.map { $0 + 1 } ?? r.below.map { $0 - 1 } ?? r.atMost ?? 0
             let metric = r.metric.flatMap { $0.isEmpty ? nil : $0 } ?? "sample"
-            sample = .data(DataPill(source: from, id: "sample", kind: r.kind ?? .info, zone: .center, metric: metric, value: typed ?? guess, label: metric))
+            if let st = r.state, !st.isEmpty {
+                let name = body.trimmingCharacters(in: .whitespaces).isEmpty || body == "Sample message" ? st : body
+                sample = .data(DataPill(source: from, id: "sample", kind: r.kind ?? .info, zone: .center, metric: metric, value: 0, label: metric, nature: .state, states: [name]))
+            } else {
+                let typed = Double(body.trimmingCharacters(in: .whitespaces))
+                let guess = r.atLeast ?? r.above.map { $0 + 1 } ?? r.below.map { $0 - 1 } ?? r.atMost ?? 0
+                sample = .data(DataPill(source: from, id: "sample", kind: r.kind ?? .info, zone: .center, metric: metric, value: typed ?? guess, label: metric))
+            }
         } else {
             sample = .pill(source: from, id: "sample", kind: r.kind ?? .info, text: body, zone: .center, ttl: nil, open: nil)
         }

@@ -33,9 +33,12 @@ public struct DataPill: Equatable, Sendable {
     public var label: String?
     public var icon: String?
     public var goal: Double?
+    public var nature: Nature?
+    public var states: [String]?
 
     public init(source: String, id: String, kind: Kind = .info, text: String? = nil, zone: Zone = .center, ttl: Double? = nil, open: String? = nil,
-                metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil, goal: Double? = nil) {
+                metric: String? = nil, value: Double? = nil, unit: String? = nil, label: String? = nil, icon: String? = nil, goal: Double? = nil,
+                nature: Nature? = nil, states: [String]? = nil) {
         self.source = source
         self.id = id
         self.kind = kind
@@ -49,16 +52,35 @@ public struct DataPill: Equatable, Sendable {
         self.label = label
         self.icon = icon
         self.goal = goal
+        self.nature = nature
+        self.states = states
+    }
+
+    public var stateName: String? {
+        Metric.stateName(nature: nature, value: value, states: states)
     }
 
     public var body: String {
         if let text, !text.isEmpty { return text }
+        if let name = stateName { return Metric.stateBody(label: label, state: name) }
         return Metric.body(value: value, unit: unit, label: label)
     }
 }
 
 public enum Metric {
-    public static let keys = ["metric", "value", "unit", "label", "icon", "goal"]
+    public static let keys = ["metric", "value", "unit", "label", "icon", "goal", "nature", "states"]
+    public static let maxStates = 12
+
+    public static func stateName(nature: Nature?, value: Double?, states: [String]?) -> String? {
+        guard nature == .state, let value, value.isFinite else { return nil }
+        let i = Int(value.rounded())
+        if let states, !states.isEmpty { return i >= 0 && i < states.count ? states[i] : nil }
+        return i == 0 ? "OFF" : (i == 1 ? "ON" : nil)
+    }
+
+    public static func stateBody(label: String?, state: String) -> String {
+        [label?.uppercased() ?? "", state.uppercased()].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     public static func number(_ value: Double, locale: Locale = .current) -> String {
         let f = NumberFormatter()
@@ -81,7 +103,8 @@ public enum Metric {
         return value / goal * 100
     }
 
-    public static func fill(_ template: String, value: Double?, goal: Double?, unit: String?, label: String?, icon: String?, text: String, locale: Locale = .current) -> String {
+    public static func fill(_ template: String, value: Double?, goal: Double?, unit: String?, label: String?, icon: String?, text: String,
+                            state: String? = nil, locale: Locale = .current) -> String {
         var out = template
         let pct = percent(value: value, goal: goal).map { String(Int($0.rounded())) } ?? ""
         let pairs: [(String, String)] = [
@@ -91,6 +114,7 @@ public enum Metric {
             ("{unit}", unit ?? ""),
             ("{label}", label ?? ""),
             ("{icon}", icon ?? ""),
+            ("{state}", state ?? ""),
             ("{text}", text),
         ]
         for (k, v) in pairs { out = out.replacingOccurrences(of: k, with: v) }
@@ -148,12 +172,27 @@ public enum Command: Equatable {
                 return s.isEmpty ? nil : String(s.prefix(limit))
             }
             let value = try number("value")
+            var nature: Nature?
+            if let raw = o["nature"], !(raw is NSNull) {
+                guard let s = raw as? String, let n = Nature(rawValue: s) else {
+                    throw ParseError("unknown nature, expected one of: \(Nature.allCases.map(\.rawValue).joined(separator: ", "))")
+                }
+                nature = n
+            }
+            var states: [String]?
+            if let raw = o["states"], !(raw is NSNull) {
+                guard let list = raw as? [String], !list.isEmpty, list.count <= Metric.maxStates else {
+                    throw ParseError("states must be a list of 1 to \(Metric.maxStates) names")
+                }
+                states = list.map { String($0.prefix(24)) }
+                if nature == nil { nature = .state }
+            }
             let body = try short("text", maxText)
             if body == nil && value == nil { throw ParseError("a pill needs text or a value") }
             return .data(DataPill(source: try text("source"), id: try text("id"), kind: try pick("kind", Kind.info), text: body,
                                   zone: try pick("zone", Zone.center), ttl: try ttl(), open: (o["open"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                                   metric: try short("metric", 40), value: value, unit: try short("unit", 16), label: try short("label", 24),
-                                  icon: try short("icon", 8), goal: try number("goal")))
+                                  icon: try short("icon", 80), goal: try number("goal"), nature: nature, states: states))
         case "pill":
             let t = try text("text")
             return .pill(source: try text("source"), id: try text("id"), kind: try pick("kind", Kind.info),
@@ -191,6 +230,8 @@ public enum Command: Equatable {
             if let v = d.label { o["label"] = v }
             if let v = d.icon { o["icon"] = v }
             if let v = d.goal { o["goal"] = v }
+            if let v = d.nature { o["nature"] = v.rawValue }
+            if let v = d.states { o["states"] = v }
         case let .unpill(source, id):
             o = ["op": "pill_rm", "source": source, "id": id]
         case let .clear(source):
