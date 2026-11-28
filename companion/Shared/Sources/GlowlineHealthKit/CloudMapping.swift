@@ -6,6 +6,14 @@ public enum GlowlineCloud {
     public static let recordType = "HealthSnapshot"
     public static let recordName = "latest"
     public static let subscriptionID = "glowline-health-latest"
+    public static let snapshotQuerySubscriptionID = "glowline-health-query"
+    public static let inboxRecordType = "Inbox"
+    public static let inboxRecordName = "inbox"
+    public static let inboxSubscriptionID = "glowline-inbox-query"
+
+    public static var inboxRecordID: CKRecord.ID {
+        CKRecord.ID(recordName: inboxRecordName)
+    }
 
     public static var recordID: CKRecord.ID {
         CKRecord.ID(recordName: recordName)
@@ -32,12 +40,29 @@ public enum SnapshotField: String, CaseIterable {
     case exerciseMinutes
     case lastMovementAt
     case updatedAt
+    case sleepMinutes
+    case restingHeartRate
+    case heartRate
+    case heartRateAt
+    case walkingHeartRate
+    case workoutCount
+    case workoutMinutes
+    case mindfulMinutes
+    case waterMilliliters
+    case flightsClimbed
+    case batteryPercent
+    case charging
+    case lowPower
+    case shared
 }
 
 public extension HealthSnapshot {
     init?(fields: [String: Any]) {
         guard let date = fields[SnapshotField.date.rawValue] as? Date,
               let updatedAt = fields[SnapshotField.updatedAt.rawValue] as? Date else { return nil }
+        func whole(_ key: SnapshotField) -> Int? {
+            (fields[key.rawValue] as? NSNumber)?.intValue
+        }
         self.init(
             date: date,
             steps: (fields[SnapshotField.steps.rawValue] as? NSNumber)?.intValue ?? 0,
@@ -46,7 +71,21 @@ public extension HealthSnapshot {
             standHours: (fields[SnapshotField.standHours.rawValue] as? NSNumber)?.intValue ?? 0,
             exerciseMinutes: (fields[SnapshotField.exerciseMinutes.rawValue] as? NSNumber)?.intValue ?? 0,
             lastMovementAt: fields[SnapshotField.lastMovementAt.rawValue] as? Date,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            sleepMinutes: whole(.sleepMinutes),
+            restingHeartRate: whole(.restingHeartRate),
+            heartRate: whole(.heartRate),
+            heartRateAt: fields[SnapshotField.heartRateAt.rawValue] as? Date,
+            walkingHeartRate: whole(.walkingHeartRate),
+            workoutCount: whole(.workoutCount),
+            workoutMinutes: whole(.workoutMinutes),
+            mindfulMinutes: whole(.mindfulMinutes),
+            waterMilliliters: (fields[SnapshotField.waterMilliliters.rawValue] as? NSNumber)?.doubleValue,
+            flightsClimbed: whole(.flightsClimbed),
+            batteryPercent: whole(.batteryPercent),
+            charging: (fields[SnapshotField.charging.rawValue] as? NSNumber)?.boolValue,
+            lowPower: (fields[SnapshotField.lowPower.rawValue] as? NSNumber)?.boolValue,
+            shared: fields[SnapshotField.shared.rawValue] as? [String]
         )
     }
 
@@ -63,6 +102,23 @@ public extension HealthSnapshot {
         if let lastMovementAt {
             out[SnapshotField.lastMovementAt.rawValue] = lastMovementAt
         }
+        func put(_ key: SnapshotField, _ value: Int?) {
+            if let value { out[key.rawValue] = NSNumber(value: value) }
+        }
+        put(.sleepMinutes, sleepMinutes)
+        put(.restingHeartRate, restingHeartRate)
+        put(.heartRate, heartRate)
+        put(.walkingHeartRate, walkingHeartRate)
+        put(.workoutCount, workoutCount)
+        put(.workoutMinutes, workoutMinutes)
+        put(.mindfulMinutes, mindfulMinutes)
+        put(.flightsClimbed, flightsClimbed)
+        put(.batteryPercent, batteryPercent)
+        if let heartRateAt { out[SnapshotField.heartRateAt.rawValue] = heartRateAt }
+        if let waterMilliliters { out[SnapshotField.waterMilliliters.rawValue] = NSNumber(value: waterMilliliters) }
+        if let charging { out[SnapshotField.charging.rawValue] = NSNumber(value: charging) }
+        if let lowPower { out[SnapshotField.lowPower.rawValue] = NSNumber(value: lowPower) }
+        if let shared { out[SnapshotField.shared.rawValue] = shared }
         return out
     }
 
@@ -80,7 +136,11 @@ public extension HealthSnapshot {
     func apply(to record: CKRecord) {
         let values = fields
         for key in SnapshotField.allCases {
-            record[key.rawValue] = values[key.rawValue] as? CKRecordValue
+            if let list = values[key.rawValue] as? [String] {
+                record[key.rawValue] = list as NSArray
+            } else {
+                record[key.rawValue] = values[key.rawValue] as? CKRecordValue
+            }
         }
     }
 

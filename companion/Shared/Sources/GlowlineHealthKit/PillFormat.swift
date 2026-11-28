@@ -66,14 +66,9 @@ public enum PillFormat {
     }
 
     public static func pills(for snapshot: HealthSnapshot, locale: Locale = .current) -> [HealthPill] {
-        var out = [
-            HealthPill(id: "steps", text: steps(snapshot, locale: locale)),
-            HealthPill(id: "energy", text: energy(snapshot, locale: locale)),
-            HealthPill(id: "distance", text: distance(snapshot, locale: locale))
-        ]
-        if snapshot.standHours > 0 {
-            out.append(HealthPill(id: "stand", text: stand(snapshot, locale: locale)))
-        }
-        return out
+        HealthReadings.all(for: snapshot, locale: locale)
+            .filter { $0.id != HealthMetric.exercise.rawValue }
+            .filter { !($0.id == HealthMetric.stand.rawValue && ($0.value ?? 0) <= 0) }
+            .map { HealthPill(id: $0.id, text: $0.pillText) }
     }
 }

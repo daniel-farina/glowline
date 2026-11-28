@@ -1,6 +1,6 @@
 # Glowline companion
 
-The iPhone side of Glowline. It reads today's activity from Apple Health and saves it to your private iCloud storage, where the Glowline Mac app picks it up and shows it as small pills on the left of the menu bar strip.
+The iPhone side of Glowline. It reads the kinds of Apple Health data you choose, plus this iPhone's battery state, and saves them to your private iCloud storage, where the Glowline Mac app picks them up and shows them as small pills on the menu bar strip. It also adds a Send to Glowline action to the Shortcuts app.
 
 Apple Health data cannot be read on a Mac, which is why the phone has to send it.
 
@@ -10,15 +10,15 @@ This app is not distributed. You build it yourself and install it on your own iP
 
 | Folder | What it is |
 |---|---|
-| `Shared/` | Swift package `GlowlineHealthKit`: the `HealthSnapshot` model, its CloudKit record mapping, the `SnapshotStore` protocol (CloudKit and in-memory), pill text formatting and movement logic. iOS 17 and macOS 14. |
-| `iOS/` | The SwiftUI app. `project.yml` is the source of truth; the generated `GlowlineCompanion.xcodeproj` is checked in so XcodeGen is optional. |
-| `MacReceiver/` | Swift package `GlowlineHealthReceiver`: `HealthSource` loads the record, turns it into Glowline protocol lines and writes them to the Glowline socket. To be linked into the Mac app. |
+| `Shared/` | Swift package `GlowlineHealthKit`: the `HealthSnapshot` model, the list of metrics and share settings, CloudKit record mapping, the `SnapshotStore` and `MessageStore` protocols (CloudKit and in-memory), readings, pill text formatting, sleep and movement logic. iOS 17 and macOS 14. |
+| `iOS/` | The SwiftUI app. `project.yml` is the source of truth; the Xcode project is generated from it with XcodeGen (`brew install xcodegen`) and is not checked in. |
+| `MacReceiver/` | Swift package `GlowlineHealthReceiver`: `HealthSource` loads the record and the phone's messages, publishes readings, and turns both into Glowline protocol lines. Linked into the Mac app. |
 | `scripts/install-device.sh` | Builds with automatic signing and installs on a connected iPhone. |
 
 ## How the data moves
 
-1. The iPhone app asks for read access to steps, active energy, walking and running distance, stand hours and exercise minutes. It never writes to Health.
-2. It registers an observer for each type and asks iOS for background delivery.
+1. The iPhone app asks for read access to the kinds of data that are switched on under What to share. It never writes to Health.
+2. It registers an observer for each shared type and asks iOS for background delivery.
 3. When iOS wakes it, the app recomputes today's totals and saves one record to the private CloudKit database: type `HealthSnapshot`, record name `latest`. Each save overwrites the previous one, so there is no history in iCloud.
 4. On the Mac, `HealthSource` fetches `latest` at start, again when a silent CloudKit push arrives, and every 15 minutes as a fallback.
 5. `HealthSource` sends lines like these to the Glowline socket (`~/Library/Application Support/Glowline/glowline.sock`, or `GLOWLINE_SOCK`):
@@ -31,8 +31,61 @@ This app is not distributed. You build it yourself and install it on your own iP
 
 Only pills whose text changed are sent. A snapshot from an earlier day clears the pills. Distance is shown in miles for US and UK locales and kilometres elsewhere.
 
+## What can be shared
+
+Each kind has its own switch in the iPhone app under What to share. The first five are on by default; the rest are off until you turn them on, and iOS asks for each new kind once.
+
+| Id | What | Pill example |
+|---|---|---|
+| `steps` | Steps today | `6,240 STEPS` |
+| `energy` | Active energy today | `410 KCAL` |
+| `distance` | Walking and running distance today | `4.1 KM` |
+| `stand` | Stand hours today | `7 STAND HR` |
+| `exercise` | Exercise minutes today | `22 EXERCISE MIN` |
+| `sleep` | Time asleep in the night that ended today, overlapping sources merged | `7H 32M SLEEP` |
+| `restingHeart` | Most recent resting heart rate | `55 RESTING BPM` |
+| `heart` | Most recent heart rate | `64 BPM` |
+| `walkingHeart` | Most recent walking average | `95 WALKING BPM` |
+| `workouts` | Workouts today, as minutes, or the count when there are no minutes | `45 WORKOUT MIN` |
+| `mindful` | Mindful minutes today | `10 MINDFUL MIN` |
+| `water` | Water logged today, litres or US fluid ounces | `1.5 L WATER` |
+| `flights` | Flights climbed today | `8 FLIGHTS` |
+| `battery` | This iPhone's charge, charging state and Low Power Mode | `80% PHONE CHARGING` |
+
+Values that are not shared, or that Health has no data for, are left out of the record. The record also carries a `shared` list of ids, so a value that was shared earlier is ignored once its switch is off. Records written by an older version of the app have no list and are read as the first five.
+
+## Send to Glowline from Shortcuts
+
+The app adds two actions to the Shortcuts app:
+
+- **Send to Glowline**: text, a style (Info, Working, Needs you, Blocked, Critical, Done) and optional seconds to show (15 by default, up to an hour). Use it in an automation such as arriving home, a Focus turning on, an alarm being stopped or a timer ending.
+- **Sync Glowline**: reads the shared values and the battery state now. An automation on battery level can run it so the Mac sees a low battery.
+
+A message is appended to one small record in the same private database: type `Inbox`, record name `inbox`, holding at most 20 messages and nothing older than a day. The Mac shows each message once as a pill from the source `phone`, in the centre zone, then removes it from the record. A message that is more than 15 minutes old when the Mac sees it is dropped without being shown.
+
+```
+{"id":"msg-1a2b3c4d","kind":"done","op":"pill","source":"phone","text":"Arrived home","ttl":20,"zone":"center"}
+```
+
+## Using the receiver from the Mac app
+
+```swift
+let source = HealthSource(containerID: id)
+await source.onReadings { readings in }
+await source.onMovement { snapshot in }
+await source.start(pollEvery: 300)
+```
+
+- `HealthSource(containerID:)` reads both the snapshot and the phone's messages. `HealthSource(store:messages:sink:locale:clock:)` takes the stores separately; without `messages` no phone messages are read.
+- `readings` and `onReadings` give every shared value as a `HealthReading`: `id`, `label`, `value`, `text` (the formatted value), `unit`, `icon` (a suggested emoji) and `goal`, plus `pillText`. It mirrors `Reading` in the Mac app's core package, which this package does not depend on.
+- `refresh()` and `remoteNotificationArrived()` load the snapshot and then the messages.
+- `lastError` and `lastMessageError` hold the last failure of each.
+
 ## Limits
 
+- **A few minutes for messages.** A message from Shortcuts reaches the Mac at its next check, which is every five minutes unless a silent push arrives first.
+- **Battery is not live.** iOS does not wake apps when the battery changes, so the level is as old as the last sync.
+- **Sync Glowline may read nothing while the phone is locked**, because iOS keeps Health data encrypted then.
 - **About hourly in the background.** iOS wakes apps for cumulative types such as steps at most about once an hour, and may delay that further on low battery or when the phone is locked for long periods. Opening the app syncs immediately. This is an iOS limit, not a setting.
 - **iOS hides read denials.** If you decline Health access, the app is not told. It only sees zeros, so it shows a hint and a link to Settings.
 - **Not a movement sensor.** Because of the hourly limit, the phone cannot drive a timely "you have been sitting" alert. The Mac's own sitting timer should trigger it, and `HealthSource.onMovement` (steps went up by 30 or more between snapshots) can clear it.
@@ -61,7 +114,7 @@ The container id is written into Info.plist as `GlowlineCloudContainer` and read
 3. In Xcode, open Settings, Accounts and make sure your Apple developer account is signed in.
 4. Copy `Local.xcconfig.example` to `Local.xcconfig`. Set `DEVELOPMENT_TEAM` to your team id and `BUNDLE_PREFIX` to a prefix you own.
 5. Run `scripts/install-device.sh`. Xcode registers the app id, the HealthKit and iCloud capabilities, the container and a provisioning profile for your team. Pass a device identifier as the first argument if more than one iPhone is connected.
-6. Open Glowline on the phone, tap Continue and allow the Health categories.
+6. Open Glowline on the phone, tap Continue and allow the Health categories. Each kind you later switch on under What to share brings up the same sheet once more.
 7. Check the Sync section shows iCloud as signed in and a recent last sync.
 
 If the first build fails on signing, open `iOS/GlowlineCompanion.xcodeproj` once, select the Glowline target, Signing and Capabilities, and let Xcode repair it, then run the script again.
@@ -84,4 +137,4 @@ After editing `iOS/project.yml`, run `xcodegen generate` in `iOS/`.
 
 ## Not verified
 
-The packages are unit tested and the app compiles for the simulator. Reading real Health data, background delivery, CloudKit saves, the subscription and a signed device install have not been run, because they need a signed build on a real iPhone.
+The packages are unit tested and the app compiles for the simulator. The first five values have synced from a real iPhone to a Mac. The newer kinds of data, the battery state, the Shortcuts actions, the message record and silent pushes have not yet been run on a device.
