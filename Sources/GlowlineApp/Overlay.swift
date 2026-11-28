@@ -44,6 +44,20 @@ func loop(_ key: String, _ from: Any, _ to: Any, _ dur: CFTimeInterval, reverse:
 }
 
 final class Bar {
+    static let live = NSHashTable<Bar>.weakObjects()
+
+    static func refreshAll() {
+        for b in live.allObjects { b.refresh() }
+    }
+
+    static func previewAll(_ look: StripLook, seconds: Double) {
+        for b in live.allObjects { b.preview(look, seconds: seconds) }
+    }
+
+    static func previewAll(_ kind: Kind, seconds: Double) {
+        for b in live.allObjects { b.preview(kind, seconds: seconds) }
+    }
+
     let window: NSPanel
     let root: CALayer
     let stripHost = CALayer()
@@ -53,6 +67,11 @@ final class Bar {
     let bar: CGFloat
     let scale: CGFloat
     var shown: [String: (sig: String, layer: CALayer)] = [:]
+    private var lastStrip: (effect: Effect, reduced: Bool, extra: CGFloat)?
+    private var lastPills: (pills: [Pill], reduced: Bool)?
+    private var segmentSig = ""
+    private var token = 0
+    private var sample: CALayer?
 
     init(screen: NSScreen) {
         let f = screen.frame
@@ -77,158 +96,60 @@ final class Bar {
         root.addSublayer(stripHost)
         root.addSublayer(pillHost)
         window.orderFrontRegardless()
+        Bar.live.add(self)
     }
 
     func setHidden(_ hidden: Bool) {
         if hidden { window.orderOut(nil) } else { window.orderFrontRegardless() }
     }
 
-    func line(_ t: CGFloat, _ color: CGColor) -> CALayer {
-        let l = CALayer()
-        l.frame = CGRect(x: 0, y: H - t, width: W, height: t)
-        l.backgroundColor = color
-        stripHost.addSublayer(l)
-        return l
-    }
+    private var painter: StripPainter { StripPainter(host: stripHost, width: W, height: H) }
 
-    func glow(_ color: CGColor, _ depth: CGFloat, _ alpha: CGFloat) -> CAGradientLayer {
-        let g = CAGradientLayer()
-        g.frame = CGRect(x: 0, y: H - depth, width: W, height: depth)
-        g.colors = [fade(color, 0), fade(color, alpha * 0.25), fade(color, alpha)]
-        g.locations = [0, 0.6, 1]
-        g.startPoint = CGPoint(x: 0.5, y: 0)
-        g.endPoint = CGPoint(x: 0.5, y: 1)
-        stripHost.addSublayer(g)
-        return g
-    }
-
-    func scroller(_ period: [CGColor], _ t: CGFloat, _ dur: CFTimeInterval, tile: CGFloat = 1, reverse: Bool = false, moving: Bool = true) {
-        let tw = W * tile
-        let reps = Int(ceil(2 / tile)) + 1
-        var cols: [CGColor] = []
-        for _ in 0..<reps { cols += period }
-        cols.append(period[0])
-        let g = CAGradientLayer()
-        g.frame = CGRect(x: -tw, y: H - t, width: tw * CGFloat(reps), height: t)
-        g.colors = cols
-        g.startPoint = CGPoint(x: 0, y: 0.5)
-        g.endPoint = CGPoint(x: 1, y: 0.5)
-        stripHost.addSublayer(g)
-        if moving {
-            g.add(loop("transform.translation.x", reverse ? tw : 0, reverse ? 0 : tw, dur), forKey: "scroll")
-        }
-    }
-
-    func comet(_ color: CGColor, _ dur: CFTimeInterval, leftToRight: Bool, _ t: CGFloat) {
-        let w = W * 0.16
-        let head = CAGradientLayer()
-        head.frame = CGRect(x: 0, y: H - t, width: w, height: t)
-        head.colors = leftToRight ? [fade(color, 0), color, white] : [white, color, fade(color, 0)]
-        head.locations = leftToRight ? [0, 0.8, 1] : [0, 0.2, 1]
-        head.startPoint = CGPoint(x: 0, y: 0.5)
-        head.endPoint = CGPoint(x: 1, y: 0.5)
-        let halo = CAGradientLayer()
-        halo.type = .radial
-        halo.frame = CGRect(x: 0, y: H - 26, width: w, height: 52)
-        halo.colors = [fade(color, 0.55), fade(color, 0.12), fade(color, 0)]
-        halo.locations = [0, 0.45, 1]
-        halo.startPoint = CGPoint(x: leftToRight ? 0.85 : 0.15, y: 0.5)
-        halo.endPoint = CGPoint(x: leftToRight ? 1.5 : -0.5, y: 1)
-        for l in [halo, head] {
-            stripHost.addSublayer(l)
-            l.add(loop("transform.translation.x", leftToRight ? -w : W, leftToRight ? W : -w, dur, ease: .easeInEaseOut), forKey: "run")
-        }
-    }
-
-    func fadeOut(_ layer: CALayer, after: CFTimeInterval, over: CFTimeInterval) {
-        let f = CABasicAnimation(keyPath: "opacity")
-        f.fromValue = 1.0
-        f.toValue = 0.0
-        f.beginTime = CACurrentMediaTime() + after
-        f.duration = over
-        f.fillMode = .both
-        f.isRemovedOnCompletion = false
-        layer.add(f, forKey: "out")
+    private func segmentColors() -> [CGColor] {
+        (lastPills?.pills ?? []).filter { $0.zone == .center }.map { tint($0.kind) }
     }
 
     func strip(_ effect: Effect, reduced: Bool, extra e: CGFloat) {
-        stripHost.sublayers?.forEach { $0.removeFromSuperlayer() }
-        switch effect {
-        case .idle:
-            break
-        case .wave:
-            if reduced {
-                _ = line(1 + e, fade(orange, 0.6))
+        token += 1
+        lastStrip = (effect, reduced, e)
+        painter.draw(LooksStore.shared.strip(effect), reduced: reduced, extra: e, segments: segmentColors())
+    }
+
+    func refresh() {
+        if let s = lastStrip { strip(s.effect, reduced: s.reduced, extra: s.extra) }
+        if let p = lastPills { pills(p.pills, reduced: p.reduced) }
+    }
+
+    func preview(_ look: StripLook, seconds: Double) {
+        token += 1
+        let mine = token
+        painter.draw(look, reduced: lastStrip?.reduced ?? false, extra: lastStrip?.extra ?? 0, segments: segmentColors())
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.token == mine else { return }
+            if let s = self.lastStrip {
+                self.strip(s.effect, reduced: s.reduced, extra: s.extra)
             } else {
-                let g = glow(orange, 16, 0.25)
-                g.add(loop("opacity", 0.3, 1.0, 3.0, reverse: true, ease: .easeInEaseOut), forKey: "b")
-                scroller([fade(orange, 0.12), orange, fade(orange, 0.12)], 1 + e, 7.0, tile: 0.5)
+                self.stripHost.sublayers?.forEach { $0.removeFromSuperlayer() }
             }
-        case .working:
-            _ = line(1 + e, fade(violet, 0.5))
-            if reduced {
-                let l = line(1 + e, fade(cyan, 0.8))
-                l.add(loop("opacity", 0.1, 0.8, 2.5, reverse: true, ease: .easeInEaseOut), forKey: "b")
-            } else {
-                comet(cyan, 2.4, leftToRight: true, 1.5 + e)
-                comet(magenta, 3.1, leftToRight: false, 1.5 + e)
-            }
-        case .rainbow:
-            let g = glow(violet, 22, 0.35)
-            g.add(loop("opacity", 0.4, 1.0, reduced ? 3.0 : 1.6, reverse: true, ease: .easeInEaseOut), forKey: "b")
-            scroller([cyan, violet, magenta, orange, yellow, green], 2 + e, 3.0, moving: !reduced)
-        case .needs:
-            let g = glow(amber, 20, 0.4)
-            g.add(loop("opacity", 0.2, 1.0, reduced ? 1.6 : 0.8, reverse: true, ease: .easeInEaseOut), forKey: "b")
-            if reduced {
-                let l = line(2 + e, amber)
-                l.add(loop("opacity", 0.35, 1.0, 1.6, reverse: true, ease: .easeInEaseOut), forKey: "b")
-            } else {
-                scroller([amber, amber, clear, magenta, magenta, clear], 2 + e, 0.9, tile: 0.08)
-            }
-        case .blocked:
-            _ = line(2 + e, red)
-            let g = glow(red, 26, 0.5)
-            g.add(loop("opacity", 0.25, 1.0, 1.3, reverse: true, ease: .easeInEaseOut), forKey: "b")
-        case .critical:
-            let l = line(3 + e, red)
-            let g = glow(red, 40, 0.85)
-            if reduced {
-                g.add(loop("opacity", 0.3, 1.0, 1.4, reverse: true, ease: .easeInEaseOut), forKey: "b")
-                break
-            }
-            let k = CAKeyframeAnimation(keyPath: "backgroundColor")
-            k.values = [red, white, red, rgb(90, 0, 20), red]
-            k.keyTimes = [0, 0.12, 0.3, 0.65, 1]
-            k.duration = 0.5
-            k.repeatCount = .infinity
-            l.add(k, forKey: "strobe")
-            let o = CAKeyframeAnimation(keyPath: "opacity")
-            o.values = [1, 1, 0.15, 0.15, 1]
-            o.keyTimes = [0, 0.3, 0.45, 0.85, 1]
-            o.duration = 0.5
-            o.repeatCount = .infinity
-            g.add(o, forKey: "flash")
-            scroller([clear, clear, white, clear, clear, clear], 3 + e, 0.7, tile: 0.25)
-            scroller([clear, clear, yellow, clear, clear, clear], 3 + e, 0.7, tile: 0.25, reverse: true)
-        case .done:
-            let l = CAGradientLayer()
-            l.frame = CGRect(x: 0, y: H - (2 + e), width: W, height: 2 + e)
-            l.colors = [fade(green, 0), green, white, green, fade(green, 0)]
-            l.startPoint = CGPoint(x: 0, y: 0.5)
-            l.endPoint = CGPoint(x: 1, y: 0.5)
-            stripHost.addSublayer(l)
-            if !reduced {
-                let s = CABasicAnimation(keyPath: "transform.scale.x")
-                s.fromValue = 0.02
-                s.toValue = 1.0
-                s.duration = 0.7
-                s.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                l.add(s, forKey: "burst")
-            }
-            let g = glow(green, 30, 0.6)
-            fadeOut(l, after: 0.9, over: 2.2)
-            fadeOut(g, after: 0.9, over: 2.2)
+        }
+    }
+
+    func preview(_ kind: Kind, seconds: Double) {
+        sample?.removeFromSuperlayer()
+        let h = min(bar - 6, 22)
+        let reduced = lastStrip?.reduced ?? false
+        let layer = pill(Pill.sample(kind), h, reduced: reduced)
+        let at = CGPoint(x: (W - layer.bounds.width) / 2, y: H - bar - h - 8)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.position = at
+        CATransaction.commit()
+        pillHost.addSublayer(layer)
+        PillPainter.enter(layer, LooksStore.shared.pill(kind).entrance, at: at, begin: CACurrentMediaTime(), reduced: reduced)
+        sample = layer
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, weak layer] in
+            layer?.removeFromSuperlayer()
+            if self?.sample === layer { self?.sample = nil }
         }
     }
 
@@ -237,82 +158,19 @@ final class Bar {
         let side = p.zone != .center
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
         let str = NSAttributedString(string: p.text.uppercased(), attributes: [.font: font, .foregroundColor: NSColor(white: 0.96, alpha: 1), .kern: 0.6])
-        let tw = ceil(str.size().width) + 2
-        let th = ceil(str.size().height)
-        let w = 11 + 6 + 8 + tw + 12
-        let l = CALayer()
-        l.anchorPoint = .zero
-        l.bounds = CGRect(x: 0, y: 0, width: w, height: h)
-        l.backgroundColor = ink
-        l.cornerRadius = h / 2
-        l.borderWidth = 1
-        l.borderColor = side ? fade(c, 0.7) : c
-        l.shadowColor = c
-        l.shadowRadius = side ? 3 : 7
-        l.shadowOpacity = side ? 0.5 : 0.9
-        l.shadowOffset = .zero
-        l.opacity = side ? 0.8 : 1
-        let clip = CALayer()
-        clip.frame = l.bounds
-        clip.cornerRadius = h / 2
-        clip.masksToBounds = true
-        l.addSublayer(clip)
-        let dot = CALayer()
-        dot.frame = CGRect(x: 11, y: (h - 6) / 2, width: 6, height: 6)
-        dot.cornerRadius = 3
-        dot.backgroundColor = c
-        dot.shadowColor = c
-        dot.shadowRadius = 4
-        dot.shadowOpacity = 1
-        dot.shadowOffset = .zero
-        l.addSublayer(dot)
-        let t = CATextLayer()
-        t.string = str
-        t.contentsScale = scale
-        t.frame = CGRect(x: 11 + 6 + 8, y: (h - th) / 2, width: tw, height: th)
-        l.addSublayer(t)
-        switch p.kind {
-        case .working, .magenta, .violet:
-            if !reduced {
-                let sh = CAGradientLayer()
-                sh.frame = clip.bounds
-                sh.colors = [fade(c, 0), fade(c, 0.45), fade(c, 0)]
-                sh.startPoint = CGPoint(x: 0, y: 0.5)
-                sh.endPoint = CGPoint(x: 1, y: 0.5)
-                sh.locations = [-0.4, -0.2, 0]
-                clip.addSublayer(sh)
-                sh.add(loop("locations", [-0.4, -0.2, 0], [1.0, 1.2, 1.4], 1.6 + Double(p.text.count % 5) * 0.15), forKey: "scan")
-            }
-            dot.add(loop("opacity", 1.0, 0.25, reduced ? 1.4 : 0.6, reverse: true), forKey: "p")
-        case .needs:
-            l.add(loop("shadowOpacity", 1.0, 0.15, reduced ? 1.4 : 0.7, reverse: true, ease: .easeInEaseOut), forKey: "p")
-            dot.add(loop("opacity", 1.0, 0.2, reduced ? 1.4 : 0.7, reverse: true), forKey: "p")
-        case .critical:
-            if reduced {
-                l.backgroundColor = rgb(90, 10, 25, 0.95)
-                l.add(loop("shadowOpacity", 1.0, 0.2, 1.4, reverse: true, ease: .easeInEaseOut), forKey: "p")
-                break
-            }
-            let k = CAKeyframeAnimation(keyPath: "backgroundColor")
-            k.values = [ink, rgb(200, 20, 50, 0.95), ink]
-            k.keyTimes = [0, 0.3, 1]
-            k.duration = 0.5
-            k.repeatCount = .infinity
-            l.add(k, forKey: "flash")
-            let s = CAKeyframeAnimation(keyPath: "transform.translation.x")
-            s.values = [0, -3, 3, -2, 2, 0, 0]
-            s.keyTimes = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 1]
-            s.duration = 1.0
-            s.repeatCount = .infinity
-            l.add(s, forKey: "shake")
-            l.add(loop("shadowRadius", 6, 16, 0.25, reverse: true), forKey: "g")
-        case .blocked, .done, .info:
-            break
-        }
-        return l
+        return PillPainter(scale: scale).make(text: str, color: c, side: side, height: h, look: LooksStore.shared.pill(p.kind), reduced: reduced, seed: p.text.count)
     }
 
     func pills(_ all: [Pill], reduced: Bool) {
+        lastPills = (all, reduced)
+        let rev = LooksStore.shared.revision
+        let segs = all.filter { $0.zone == .center }.map(\.kind.rawValue).joined(separator: ",")
+        if segs != segmentSig {
+            segmentSig = segs
+            if let s = lastStrip, LooksStore.shared.strip(s.effect).style == "segments" {
+                painter.draw(LooksStore.shared.strip(s.effect), reduced: s.reduced, extra: s.extra, segments: segmentColors())
+            }
+        }
         let h = min(bar - 6, 22)
         let y = H - bar + (bar - h) / 2
         let gap: CGFloat = 10
@@ -320,16 +178,16 @@ final class Bar {
         var fresh = 0
         for zone in Zone.allCases {
             let cap = W * (zone == .center ? 0.40 : 0.22)
-            var row: [(String, CALayer, Bool)] = []
+            var row: [(Kind, CALayer, Bool)] = []
             var total: CGFloat = 0
             for p in all where p.zone == zone {
-                let sig = "\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(p.text)"
+                let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(p.text)"
                 let old = shown[p.key]
                 let layer = old?.sig == sig ? old!.layer : pill(p, h, reduced: reduced)
                 let need = layer.bounds.width + (row.isEmpty ? 0 : gap)
                 if total + need > cap { continue }
                 total += need
-                row.append((p.key, layer, old?.sig != sig))
+                row.append((p.kind, layer, old?.sig != sig))
                 if old != nil && old?.sig != sig { old?.layer.removeFromSuperlayer() }
                 shown[p.key] = (sig, layer)
                 keep.insert(p.key)
@@ -340,7 +198,7 @@ final class Bar {
             case .left: x = W * 0.29 - total
             case .right: x = W * 0.71
             }
-            for (_, layer, isNew) in row {
+            for (kind, layer, isNew) in row {
                 let at = CGPoint(x: x, y: y)
                 x += layer.bounds.width + gap
                 if !isNew {
@@ -354,21 +212,7 @@ final class Bar {
                 pillHost.addSublayer(layer)
                 let begin = CACurrentMediaTime() + Double(fresh) * 0.07
                 fresh += 1
-                let a = CABasicAnimation(keyPath: "opacity")
-                a.fromValue = 0
-                a.toValue = layer.opacity
-                a.duration = 0.3
-                a.beginTime = begin
-                a.fillMode = .backwards
-                layer.add(a, forKey: "in")
-                let m = CABasicAnimation(keyPath: "position.y")
-                m.fromValue = y + 10
-                m.toValue = y
-                m.duration = 0.3
-                m.beginTime = begin
-                m.fillMode = .backwards
-                m.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(m, forKey: "drop")
+                PillPainter.enter(layer, LooksStore.shared.pill(kind).entrance, at: at, begin: begin, reduced: reduced)
             }
         }
         for (key, entry) in shown where !keep.contains(key) {
