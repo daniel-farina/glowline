@@ -23,6 +23,8 @@ final class SettingsModel: ObservableObject {
     @Published var fileError: String?
     @Published var tab = "sources"
     @Published var selected: String?
+    @Published var focusPill: String?
+    @Published var clickable = true
     @Published var sample = "Sample message"
     @Published var testResult = ""
     @Published var thickness = 1
@@ -82,6 +84,7 @@ final class SettingsModel: ObservableObject {
         if thickness != settings.thickness { thickness = settings.thickness }
         if reducedMotion != settings.reducedMotion { reducedMotion = settings.reducedMotion }
         if followSystemMotion != settings.followSystemMotion { followSystemMotion = settings.followSystemMotion }
+        if clickable != settings.clickable { clickable = settings.clickable }
         if sittingEnabled != settings.sittingEnabled { sittingEnabled = settings.sittingEnabled }
         if calendarEnabled != settings.calendarEnabled { calendarEnabled = settings.calendarEnabled }
         if self.calendarNote != calendarNote { self.calendarNote = calendarNote }
@@ -90,6 +93,17 @@ final class SettingsModel: ObservableObject {
         loadOptions(settings.d)
         if let s = selected, !set.rules.contains(where: { $0.id == s }) { selected = nil }
         loading = false
+    }
+
+    var anyHidden: Bool {
+        self.set.pills.contains { !$0.enabled || $0.mutedUntil != nil } || self.set.sources.values.contains { !$0.enabled }
+    }
+
+    var hiddenNote: String {
+        let off = self.set.pills.filter { !$0.enabled }.count
+        let muted = self.set.pills.filter { $0.muted(at: Date()) }.count
+        if off == 0 && muted == 0 { return "Nothing is hidden. Right click a pill on the bar to hide, mute or move it." }
+        return "\(off) hidden, \(muted) muted for now. Hidden pills stay in this list with their switch off."
     }
 
     func enabled(_ row: SourceRow) -> Binding<Bool> {
@@ -319,33 +333,44 @@ struct PillsTab: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             FileErrorNote(model: model)
-            List {
-                ForEach(Zone.allCases, id: \.self) { zone in
-                    Section(title(zone)) {
-                        if model.pills(in: zone).isEmpty {
-                            Text("Nothing here yet").font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(model.pills(in: zone), id: \.key) { row in
-                            HStack(spacing: 12) {
-                                Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                                Toggle("", isOn: model.pillOn(row)).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.label).fontWeight(.medium)
-                                    Text(row.title + (model.readingTitles[row.source].map { "  ·  " + ($0.split(separator: ":").first.map(String.init) ?? $0) } ?? "") + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Picker("Zone", selection: model.pillZone(row)) {
-                                    ForEach(Zone.allCases, id: \.self) { Text(title($0)).tag($0) }
-                                }
-                                .labelsHidden()
-                                .frame(width: 110)
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Zone.allCases, id: \.self) { zone in
+                        Section(title(zone)) {
+                            if model.pills(in: zone).isEmpty {
+                                Text("Nothing here yet").font(.caption).foregroundStyle(.secondary)
                             }
-                            .opacity(row.enabled ? 1 : 0.5)
-                            .padding(.vertical, 2)
+                            ForEach(model.pills(in: zone), id: \.key) { row in
+                                HStack(spacing: 12) {
+                                    Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                                    Toggle("", isOn: model.pillOn(row)).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.label).fontWeight(.medium)
+                                        Text(row.title + (model.readingTitles[row.source].map { "  ·  " + ($0.split(separator: ":").first.map(String.init) ?? $0) } ?? "") + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Picker("Zone", selection: model.pillZone(row)) {
+                                        ForEach(Zone.allCases, id: \.self) { Text(title($0)).tag($0) }
+                                    }
+                                    .labelsHidden()
+                                    .frame(width: 110)
+                                }
+                                .opacity(row.enabled ? 1 : 0.5)
+                                .padding(.vertical, 2)
+                                .listRowBackground(model.focusPill == row.key ? Color.accentColor.opacity(0.18) : nil)
+                                .id(row.key)
+                            }
+                            .onMove { from, to in model.movePills(in: zone, from: from, to: to) }
                         }
-                        .onMove { from, to in model.movePills(in: zone, from: from, to: to) }
                     }
                 }
+                .onAppear { if let k = model.focusPill { proxy.scrollTo(k, anchor: .center) } }
+                .onChange(of: model.focusPill) { _, k in if let k { proxy.scrollTo(k, anchor: .center) } }
+            }
+            HStack(spacing: 10) {
+                Text(model.hiddenNote).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Show all hidden and muted pills") { model.controller?.showAllPills() }.disabled(!model.anyHidden)
             }
             HStack(spacing: 10) {
                 Text("Daily goals")
@@ -547,6 +572,11 @@ struct AppearanceTab: View {
             Section("Motion") {
                 Toggle("Reduced motion", isOn: Binding(get: { model.reducedMotion }, set: { model.controller?.setReduced($0) }))
                 Toggle("Follow system Reduce Motion", isOn: Binding(get: { model.followSystemMotion }, set: { model.controller?.setFollow($0) }))
+            }
+            Section("Pills") {
+                Toggle("Pills are clickable", isOn: Binding(get: { model.clickable }, set: { model.controller?.setClickable($0) }))
+                Text("Click a pill to open it, right click for options. Off makes the whole bar ignore the mouse again. The strip and empty areas never take clicks either way.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Rules file") {
                 Text(Paths.rules).font(.system(.caption, design: .monospaced)).textSelection(.enabled)

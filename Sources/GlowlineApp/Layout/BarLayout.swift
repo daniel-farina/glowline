@@ -68,7 +68,7 @@ final class BarLayout: ObservableObject {
         let state = probe.probe(for: screen)
         let items = pills.map { p in
             LayoutPill(key: p.key, zone: p.zone, urgent: p.kind.urgent, priority: p.kind.layoutPriority,
-                       full: Double(width(p, .full)), compact: Double(width(p, .compact)), icon: Double(width(p, .icon)))
+                       full: Double(width(p, .full)), compact: Double(width(p, .compact)), icon: Double(width(p, .icon)), pinned: p.pinned)
         }
         let input = LayoutInput(width: Double(screen.frame.width), occupied: state.occupied, notch: state.notch, barHidden: state.barHidden, pills: items)
         return LayoutEngine.layout(input, settings)
@@ -76,18 +76,14 @@ final class BarLayout: ObservableObject {
 }
 
 extension Bar {
-    func placedPills(_ all: [Pill], reduced: Bool, build: ((Pill, PillForm, CGFloat) -> CALayer)? = nil) {
+    func place(_ all: [Pill], reduced: Bool) {
         guard let screen = window.screen ?? NSScreen.screens.first else { return }
         let h = min(bar - 6, 22)
-        let make: (Pill, PillForm) -> CALayer = { p, form in
-            if let build { return build(p, form, h) }
-            return self.pill(p.shown(as: form), h, reduced: reduced)
-        }
         var cache: [String: CALayer] = [:]
         func layer(_ p: Pill, _ form: PillForm) -> CALayer {
             let k = p.key + "\u{1f}" + form.rawValue
             if let l = cache[k] { return l }
-            let l = make(p, form)
+            let l = pill(p.shown(as: form), h, reduced: reduced)
             cache[k] = l
             return l
         }
@@ -102,18 +98,21 @@ extension Bar {
             drawn.append((Pill.more(m.count, zone: zone, urgent: m.urgent), .full, CGFloat(m.x), m.row))
         }
         let top = H - bar + (bar - h) / 2
+        let rev = LooksStore.shared.revision
         var keep: Set<String> = []
+        var areas: [(pill: Pill, frame: NSRect)] = []
         var fresh = 0
         for item in drawn {
             let p = item.pill
             let y = item.row == 0 ? top : H - bar - h - 4
-            let sig = "\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(p.text)"
+            let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(p.shown(as: item.form).text)"
             let old = shown[p.key]
             let l = old?.sig == sig ? old!.layer : layer(p, item.form)
             if old != nil && old?.sig != sig { old?.layer.removeFromSuperlayer() }
             shown[p.key] = (sig, l)
             keep.insert(p.key)
             let at = CGPoint(x: item.x, y: y)
+            areas.append((p, NSRect(x: at.x, y: at.y, width: l.bounds.width, height: h)))
             if old?.sig == sig {
                 l.position = at
                 continue
@@ -125,21 +124,7 @@ extension Bar {
             pillHost.addSublayer(l)
             let begin = CACurrentMediaTime() + Double(fresh) * 0.07
             fresh += 1
-            let a = CABasicAnimation(keyPath: "opacity")
-            a.fromValue = 0
-            a.toValue = l.opacity
-            a.duration = 0.3
-            a.beginTime = begin
-            a.fillMode = .backwards
-            l.add(a, forKey: "in")
-            let m = CABasicAnimation(keyPath: "position.y")
-            m.fromValue = y + 10
-            m.toValue = y
-            m.duration = 0.3
-            m.beginTime = begin
-            m.fillMode = .backwards
-            m.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            l.add(m, forKey: "drop")
+            PillPainter.enter(l, LooksStore.shared.pill(p.kind).entrance, at: at, begin: begin, reduced: reduced)
         }
         for (key, entry) in shown where !keep.contains(key) {
             shown[key] = nil
@@ -155,5 +140,6 @@ extension Bar {
             gone.add(a, forKey: "out")
             CATransaction.commit()
         }
+        syncHits(areas)
     }
 }

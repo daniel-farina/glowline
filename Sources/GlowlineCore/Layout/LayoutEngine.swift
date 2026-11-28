@@ -111,8 +111,9 @@ public struct LayoutPill: Equatable, Sendable {
     public var full: Double
     public var compact: Double
     public var icon: Double
+    public var pinned: PillForm?
 
-    public init(key: String, zone: Zone, urgent: Bool = false, priority: Int = 0, full: Double, compact: Double, icon: Double) {
+    public init(key: String, zone: Zone, urgent: Bool = false, priority: Int = 0, full: Double, compact: Double, icon: Double, pinned: PillForm? = nil) {
         self.key = key
         self.zone = zone
         self.urgent = urgent
@@ -120,10 +121,12 @@ public struct LayoutPill: Equatable, Sendable {
         self.full = full
         self.compact = Swift.min(compact, full)
         self.icon = Swift.min(icon, Swift.min(compact, full))
+        self.pinned = pinned
     }
 
     public func form(_ wanted: PillForm) -> PillForm {
-        urgent && wanted == .icon ? .compact : wanted
+        if let pinned { return pinned }
+        return urgent && wanted == .icon ? .compact : wanted
     }
 
     public func width(_ wanted: PillForm) -> Double {
@@ -192,13 +195,6 @@ public enum LayoutEngine {
         case .never: return false
         case .auto: return input.notch != nil || input.width < s.compactBelowWidth
         }
-    }
-
-    public static func ladder(_ input: LayoutInput, _ s: LayoutSettings) -> [(form: PillForm, gap: Double)] {
-        let tight = Swift.min(minGap, s.gap)
-        if s.compact == .never { return [(.full, s.gap), (.full, tight)] }
-        if startsCompact(input, s) { return [(.compact, s.gap), (.compact, tight), (.icon, tight)] }
-        return [(.full, s.gap), (.full, tight), (.compact, tight), (.icon, tight)]
     }
 
     public static func free(width: Double, blocked: [Span], margin: Double) -> [Span] {
@@ -270,9 +266,9 @@ public enum LayoutEngine {
         return result
     }
 
-    static func slotWidth(_ list: [LayoutPill], dropped: Int, form: PillForm, gap: Double, more: Double) -> Double {
+    static func slotWidth(_ list: [LayoutPill], dropped: Int, forms: [String: PillForm], gap: Double, more: Double) -> Double {
         var n = list.count
-        var w = list.reduce(0) { $0 + $1.width(form) }
+        var w = list.reduce(0) { $0 + $1.width(forms[$1.key] ?? .full) }
         if dropped > 0 {
             w += more
             n += 1
@@ -284,24 +280,55 @@ public enum LayoutEngine {
         -> (placements: [Placement], more: [MorePill], dropped: [LayoutPill]) {
         var lists = start
         var dropped: [Slot: [LayoutPill]] = [:]
-        let steps = ladder(input, s)
-        func total(_ form: PillForm, _ g: Double) -> Double {
-            let ws = Slot.allCases.map { slotWidth(lists[$0] ?? [], dropped: dropped[$0]?.count ?? 0, form: form, gap: g, more: input.moreWidth) }.filter { $0 > 0 }
+        let base: PillForm = startsCompact(input, s) ? .compact : .full
+        var forms: [String: PillForm] = [:]
+        for slot in Slot.allCases {
+            for p in lists[slot] ?? [] { forms[p.key] = p.form(base) }
+        }
+        var g = s.gap
+        func total() -> Double {
+            let ws = Slot.allCases.map { slotWidth(lists[$0] ?? [], dropped: dropped[$0]?.count ?? 0, forms: forms, gap: g, more: input.moreWidth) }.filter { $0 > 0 }
             return ws.reduce(0, +) + g * 2 * Double(Swift.max(0, ws.count - 1))
         }
-        var chosen = steps[steps.count - 1]
-        var fits = false
-        for step in steps where total(step.form, step.gap) <= gap.width {
-            chosen = step
-            fits = true
-            break
-        }
-        while !fits {
+        func everyone() -> [(slot: Slot, index: Int, pill: LayoutPill)] {
             var all: [(slot: Slot, index: Int, pill: LayoutPill)] = []
             for slot in Slot.allCases {
                 for (i, p) in (lists[slot] ?? []).enumerated() { all.append((slot, i, p)) }
             }
-            guard let victim = all.min(by: { a, b in
+            return all
+        }
+        var fits = total() <= gap.width
+        if !fits {
+            g = Swift.min(minGap, s.gap)
+            fits = total() <= gap.width
+        }
+        if !fits && s.compact != .never {
+            for target in [PillForm.compact, PillForm.icon] {
+                let waiting = everyone().filter { c in
+                    let now = forms[c.pill.key] ?? .full
+                    let next = c.pill.form(target)
+                    return now < next && c.pill.width(next) < c.pill.width(now)
+                }.sorted { a, b in
+                    if a.pill.urgent != b.pill.urgent { return !a.pill.urgent }
+                    if a.pill.priority != b.pill.priority { return a.pill.priority < b.pill.priority }
+                    let sa = a.pill.width(forms[a.pill.key] ?? .full) - a.pill.width(target)
+                    let sb = b.pill.width(forms[b.pill.key] ?? .full) - b.pill.width(target)
+                    if sa != sb { return sa > sb }
+                    if a.slot != b.slot { return Slot.allCases.firstIndex(of: a.slot)! > Slot.allCases.firstIndex(of: b.slot)! }
+                    return a.index > b.index
+                }
+                for c in waiting {
+                    forms[c.pill.key] = c.pill.form(target)
+                    if total() <= gap.width {
+                        fits = true
+                        break
+                    }
+                }
+                if fits { break }
+            }
+        }
+        while !fits {
+            guard let victim = everyone().min(by: { a, b in
                 if a.pill.urgent != b.pill.urgent { return !a.pill.urgent }
                 if a.pill.priority != b.pill.priority { return a.pill.priority < b.pill.priority }
                 if a.slot != b.slot { return Slot.allCases.firstIndex(of: a.slot)! > Slot.allCases.firstIndex(of: b.slot)! }
@@ -309,13 +336,12 @@ public enum LayoutEngine {
             }) else { break }
             lists[victim.slot]?.remove(at: victim.index)
             dropped[victim.slot, default: []].insert(victim.pill, at: 0)
-            fits = total(chosen.form, chosen.gap) <= gap.width
+            fits = total() <= gap.width
         }
         let lost = Slot.allCases.flatMap { dropped[$0] ?? [] }
         if !fits { return ([], [], lost) }
-        let g = chosen.gap
         func width(_ slot: Slot) -> Double {
-            slotWidth(lists[slot] ?? [], dropped: dropped[slot]?.count ?? 0, form: chosen.form, gap: g, more: input.moreWidth)
+            slotWidth(lists[slot] ?? [], dropped: dropped[slot]?.count ?? 0, forms: forms, gap: g, more: input.moreWidth)
         }
         let lw = width(.leading), mw = width(.middle), tw = width(.trailing)
         var starts: [Slot: Double] = [.leading: gap.min, .trailing: gap.max - tw]
@@ -328,8 +354,9 @@ public enum LayoutEngine {
         for slot in Slot.allCases {
             var x = starts[slot] ?? gap.min
             for p in lists[slot] ?? [] {
-                let w = p.width(chosen.form)
-                placements.append(Placement(key: p.key, x: x, width: w, form: p.form(chosen.form), row: 0))
+                let form = forms[p.key] ?? .full
+                let w = p.width(form)
+                placements.append(Placement(key: p.key, x: x, width: w, form: form, row: 0))
                 x += w + g
             }
             if let d = dropped[slot], !d.isEmpty {

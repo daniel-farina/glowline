@@ -197,15 +197,19 @@ public struct PillPrefs: Codable, Equatable, Sendable {
     public var id: String
     public var enabled: Bool
     public var zone: Zone?
+    public var form: PillForm?
+    public var mutedUntil: Double?
 
-    public init(source: String, id: String, enabled: Bool = true, zone: Zone? = nil) {
+    public init(source: String, id: String, enabled: Bool = true, zone: Zone? = nil, form: PillForm? = nil, mutedUntil: Double? = nil) {
         self.source = source
         self.id = id
         self.enabled = enabled
         self.zone = zone
+        self.form = form
+        self.mutedUntil = mutedUntil
     }
 
-    enum CodingKeys: String, CodingKey { case source, id, enabled, zone }
+    enum CodingKeys: String, CodingKey { case source, id, enabled, zone, form, mutedUntil }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -213,9 +217,15 @@ public struct PillPrefs: Codable, Equatable, Sendable {
         id = try c.decode(String.self, forKey: .id)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         zone = try c.decodeIfPresent(Zone.self, forKey: .zone)
+        form = try c.decodeIfPresent(PillForm.self, forKey: .form)
+        mutedUntil = try c.decodeIfPresent(Double.self, forKey: .mutedUntil)
     }
 
     public var key: String { Pill.key(source, id) }
+
+    public func muted(at now: Date) -> Bool {
+        mutedUntil.map { $0 > now.timeIntervalSince1970 } ?? false
+    }
 }
 
 public struct SourcePrefs: Codable, Equatable, Sendable {
@@ -432,6 +442,40 @@ extension RuleSet {
         }
     }
 
+    mutating func edit(_ source: String, _ id: String, _ change: (inout PillPrefs) -> Void) {
+        if let i = pills.firstIndex(where: { $0.source == source && $0.id == id }) {
+            change(&pills[i])
+        } else {
+            var p = PillPrefs(source: source, id: id)
+            change(&p)
+            pills.append(p)
+        }
+    }
+
+    public mutating func setPill(source: String, id: String, form: PillForm?) {
+        edit(source, id) { $0.form = form }
+    }
+
+    public mutating func mutePill(source: String, id: String, until: Date?) {
+        edit(source, id) { $0.mutedUntil = until?.timeIntervalSince1970 }
+    }
+
+    public mutating func showAll(now: Date = Date()) -> Int {
+        var changed = 0
+        for i in pills.indices where !pills[i].enabled || pills[i].mutedUntil != nil {
+            pills[i].enabled = true
+            pills[i].mutedUntil = nil
+            changed += 1
+        }
+        for (name, p) in sources where !p.enabled {
+            var q = p
+            q.enabled = true
+            sources[name] = q.isDefault ? nil : q
+            changed += 1
+        }
+        return changed
+    }
+
     public mutating func placePill(source: String, id: String, zone: Zone, index: Int, order: [(source: String, id: String)]) {
         let target = Pill.key(source, id)
         var row = order.filter { Pill.key($0.source, $0.id) != target }
@@ -614,7 +658,7 @@ public struct Engine {
             guard enabled(p.source) else { continue }
             let slot = order[p.key]
             let prefs = slot.map { set.pills[$0] }
-            if prefs?.enabled == false { continue }
+            if prefs?.enabled == false || prefs?.muted(at: now) == true { continue }
             let f = Engine.facts(p)
             let chain = matches(f, now: now, calendar: calendar)
             if chain.contains(where: { $0.action == .mute }) { continue }
@@ -632,6 +676,7 @@ public struct Engine {
                 body = Metric.fill(t, value: p.value, goal: q.goal, unit: p.unit, label: p.label, icon: q.icon, text: p.body)
             }
             q.body = body
+            q.pinned = prefs?.form
             q.text = Pill.compose(icon: whole ? nil : q.icon, body: body, mark: q.mark)
             out.append((slot ?? Int.max, arrival, q))
         }

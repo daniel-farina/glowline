@@ -8,11 +8,14 @@ public enum PillText {
         return token.allSatisfy { $0.isNumber || ".,:%+-/".contains($0) }
     }
 
-    public static func compact(_ text: String) -> String {
+    public static func compact(_ text: String, keepWord: Bool = true) -> String {
         let tokens = text.split(separator: " ", omittingEmptySubsequences: true)
         if let i = tokens.firstIndex(where: isNumber) {
             var out = String(tokens[i])
-            if i + 1 < tokens.count, tokens[i + 1].count <= 3, !isNumber(tokens[i + 1]) { out += " " + tokens[i + 1] }
+            if i + 1 < tokens.count, !isNumber(tokens[i + 1]) {
+                let next = tokens[i + 1]
+                if next.count <= 3 || (keepWord && next.count <= 10) { out += " " + next }
+            }
             return out
         }
         guard let first = tokens.first else { return "" }
@@ -46,7 +49,18 @@ public extension Kind {
 
 public extension Pill {
     func shown(as form: PillForm) -> Pill {
-        form == .full ? self : Pill(source: source, id: id, kind: kind, text: PillText.text(text, form), zone: zone, open: open, expires: expires)
+        var q = self
+        let sign = icon.flatMap { $0.isEmpty ? nil : $0 }
+        switch form {
+        case .full:
+            return self
+        case .compact:
+            let short = PillText.compact(body, keepWord: sign == nil)
+            q.text = short == sign ? short : Pill.compose(icon: sign, body: short, mark: mark)
+        case .icon:
+            q.text = sign ?? ""
+        }
+        return q
     }
 
     static func more(_ count: Int, zone: Zone, urgent: Bool) -> Pill {
