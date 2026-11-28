@@ -60,12 +60,12 @@ final class HealthBridge: @unchecked Sendable {
     private var run = 0
     private(set) var on = false
     private(set) var problem: String?
-    private let deliver: ([String]) -> Void
+    private let readings: ([Reading]?) -> Void
     private let moved: () -> Void
     private let changed: () -> Void
 
-    init(deliver: @escaping ([String]) -> Void, moved: @escaping () -> Void, changed: @escaping () -> Void) {
-        self.deliver = deliver
+    init(readings: @escaping ([Reading]?) -> Void, moved: @escaping () -> Void, changed: @escaping () -> Void) {
+        self.readings = readings
         self.moved = moved
         self.changed = changed
     }
@@ -127,10 +127,7 @@ final class HealthBridge: @unchecked Sendable {
         let watched = WatchedStore(inner: inner) { [weak self] result in
             DispatchQueue.main.async { self?.seen(result, run: mine) }
         }
-        let sink = MainSink { [weak self] lines in
-            guard let self, self.run == mine else { return }
-            self.deliver(lines)
-        }
+        let sink = MainSink { _ in }
         let s = HealthSource(store: watched, sink: sink)
         source = s
         let moved = self.moved
@@ -169,9 +166,12 @@ final class HealthBridge: @unchecked Sendable {
         case .success(.none):
             outcome = .missing
             problem = nil
+            readings(nil)
         case .success(.some(let s)):
-            outcome = s.isForDay(Date()) ? .today : .old
+            let today = s.isForDay(Date())
+            outcome = today ? .today : .old
             problem = nil
+            readings(today ? HealthReadings.from(s) : nil)
         case .failure(let error):
             let e = error as NSError
             outcome = .failed
@@ -184,5 +184,27 @@ final class HealthBridge: @unchecked Sendable {
             }
         }
         if status != before { changed() }
+    }
+}
+
+enum HealthReadings {
+    static let ids = ["steps", "energy", "distance", "stand", "exercise"]
+
+    static func from(_ s: HealthSnapshot, locale: Locale = .current) -> [Reading] {
+        let unit = DistanceUnit(locale: locale)
+        let far = unit.value(meters: s.distanceMeters)
+        let energy = s.activeEnergyKcal.rounded()
+        var out = [
+            Reading(id: "steps", label: "STEPS", value: Double(s.steps), text: PillFormat.whole(s.steps, locale: locale), unit: "steps"),
+            Reading(id: "energy", label: "KCAL", value: energy, text: PillFormat.whole(Int(energy), locale: locale), unit: "kcal"),
+            Reading(id: "distance", label: unit.label, value: (far * 10).rounded() / 10, text: PillFormat.oneDecimal(far, locale: locale), unit: unit.label.lowercased()),
+        ]
+        if s.standHours > 0 {
+            out.append(Reading(id: "stand", label: "STAND HR", value: Double(s.standHours), text: PillFormat.whole(s.standHours, locale: locale), unit: "h"))
+        }
+        if s.exerciseMinutes > 0 {
+            out.append(Reading(id: "exercise", label: "EX MIN", value: Double(s.exerciseMinutes), text: PillFormat.whole(s.exerciseMinutes, locale: locale), unit: "min"))
+        }
+        return out
     }
 }

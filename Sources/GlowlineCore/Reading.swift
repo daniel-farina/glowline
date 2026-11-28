@@ -26,3 +26,11 @@ public protocol ReadingSource: AnyObject {
     var interval: TimeInterval { get }
     func read() -> [Reading]
 }
+
+extension Reading {
+    public func pill(source: String, zone: Zone, kind: Kind = .info) -> DataPill {
+        let body = [text, label].filter { !$0.isEmpty }.joined(separator: " ")
+        return DataPill(source: source, id: id, kind: kind, text: body.isEmpty ? nil : body, zone: zone, metric: id, value: value,
+                        unit: unit.isEmpty ? nil : unit, label: label.isEmpty ? nil : label, icon: icon.isEmpty ? nil : icon, goal: goal)
+    }
+}

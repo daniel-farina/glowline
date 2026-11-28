@@ -9,12 +9,22 @@ glowline: drive the Glowline strip and pills
   glowline pill add --id ID --text TEXT [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--open URL] [--source NAME]
       kinds: \(Kind.allCases.map(\.rawValue).joined(separator: ", "))
       zones: \(Zone.allCases.map(\.rawValue).joined(separator: ", "))
+  glowline pill add --id ID --value NUMBER [--metric NAME] [--unit UNIT] [--label LABEL] [--icon ICON] [--goal NUMBER] [--text TEXT] ...
+      a measured pill: rules can judge its value, and the text is made from the value when left out
   glowline pill rm --id ID [--source NAME]
   glowline clear [--source NAME]
   glowline notify --text TEXT [--title TITLE] [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--id ID] [--source NAME]
       a short message that leaves by itself after 10 seconds; the default source is "notify"
   glowline sources
+  glowline pills list
+  glowline pills enable SOURCE/ID
+  glowline pills disable SOURCE/ID
+  glowline pills move SOURCE/ID [--zone ZONE] [--position N]
+      position counts from 1 inside the zone; without it the pill goes to the end
   glowline rules list | path | check
+  glowline rules add --file FILE [--owner NAME]
+      adds the rules in FILE, tagged with the owner, replacing that owner's earlier rules
+  glowline rules remove --owner NAME
   glowline status
   glowline demo
   glowline send '<json>'
@@ -43,6 +53,29 @@ func send(_ command: Command) {
         send(try Command.parse(command.line).line)
     } catch {
         fail("\(error)")
+    }
+}
+
+func loadRules(strict: Bool) -> RuleSet {
+    guard let data = FileManager.default.contents(atPath: Paths.rules) else {
+        if strict { fail("no rules file at \(Paths.rules)") }
+        return RuleSet()
+    }
+    do {
+        return try RuleSet.parse(data)
+    } catch {
+        fail("\(Paths.rules)\n\(error)")
+    }
+}
+
+func saveRules(_ set: RuleSet) {
+    let p = set.problems
+    if !p.isEmpty { fail(p.joined(separator: "\n")) }
+    do {
+        try FileManager.default.createDirectory(atPath: Paths.home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try set.json().write(to: URL(fileURLWithPath: Paths.rules), options: [.atomic])
+    } catch {
+        fail("cannot write \(Paths.rules)")
     }
 }
 
@@ -90,6 +123,17 @@ case "strip":
 case "pill":
     guard words.count == 2 else { fail(usage) }
     switch words[1] {
+    case "add" where Metric.keys.contains(where: { flags[$0] != nil }):
+        func number(_ key: String) -> Double? {
+            guard let t = flags[key] else { return nil }
+            guard let v = Double(t), v.isFinite else { fail("--\(key) must be a number") }
+            return v
+        }
+        let value = number("value")
+        if value == nil && (flags["text"] ?? "").isEmpty { fail("a pill needs --text or --value") }
+        send(.data(DataPill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: flags["text"],
+                            zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"], metric: flags["metric"], value: value,
+                            unit: flags["unit"], label: flags["label"], icon: flags["icon"], goal: number("goal"))))
     case "add":
         send(.pill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: need("text"),
                    zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"]))
@@ -122,20 +166,87 @@ case "sources":
         let last = (k["last"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "nothing received yet"
         print("\(on)  \(name.padding(toLength: 18, withPad: " ", startingAt: 0))  \(zone.padding(toLength: 13, withPad: " ", startingAt: 0))  \(last)")
     }
-case "rules":
-    guard words.count == 2 else { fail(usage) }
-    func load() -> RuleSet {
-        guard let data = FileManager.default.contents(atPath: Paths.rules) else {
-            if words[1] == "check" { fail("no rules file at \(Paths.rules)") }
-            return RuleSet()
-        }
-        do {
-            return try RuleSet.parse(data)
-        } catch {
-            fail("\(Paths.rules)\n\(error)")
-        }
+case "pills":
+    guard words.count >= 2 else { fail(usage) }
+    let live = UnixSocket.request(Paths.socket, [Command.status.line])
+        .flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    let rows = (live?["pills"] as? [[String: Any]]) ?? []
+    func target() -> (source: String, id: String) {
+        guard words.count == 3 else { fail(usage) }
+        let parts = words[2].split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { fail("name the pill as SOURCE/ID, for example health/steps") }
+        return (source: parts[0], id: parts[1])
     }
     switch words[1] {
+    case "list":
+        guard live != nil else { fail("Glowline is not running (no answer on \(Paths.socket))") }
+        if rows.isEmpty { print("no pills known yet") }
+        for r in rows {
+            let name = "\(r["source"] as? String ?? "")/\(r["id"] as? String ?? "")"
+            let on = r["enabled"] as? Bool == false ? "off" : "on "
+            let zone = (r["zone"] as? String ?? "").padding(toLength: 6, withPad: " ", startingAt: 0)
+            let shown = r["live"] as? Bool == true ? "on the bar" : "not on the bar"
+            print("\(on)  \(zone)  \(r["position"] as? Int ?? 0)  \(name.padding(toLength: 28, withPad: " ", startingAt: 0))  \(shown)")
+        }
+    case "enable", "disable":
+        let t = target()
+        var set = loadRules(strict: false)
+        set.setPill(source: t.source, id: t.id, enabled: words[1] == "enable")
+        saveRules(set)
+    case "move":
+        let t = target()
+        var set = loadRules(strict: false)
+        var seen: [(source: String, id: String, zone: Zone, slot: Int, at: Int)] = []
+        for (at, r) in rows.enumerated() {
+            guard let s = r["source"] as? String, let i = r["id"] as? String else { continue }
+            let slot = set.pills.firstIndex { $0.source == s && $0.id == i }
+            let z = slot.flatMap { set.pills[$0].zone } ?? Zone(rawValue: r["zone"] as? String ?? "") ?? .center
+            seen.append((source: s, id: i, zone: z, slot: slot ?? Int.max, at: at))
+        }
+        let now = seen.first { $0.source == t.source && $0.id == t.id }
+        let zone: Zone = flags["zone"].map { pick($0, "zone") } ?? now?.zone ?? .center
+        let order = seen.filter { $0.zone == zone }.sorted { ($0.slot, $0.at) < ($1.slot, $1.at) }.map { (source: $0.source, id: $0.id) }
+        var index = Int.max
+        if let p = flags["position"] {
+            guard let n = Int(p), n >= 1 else { fail("--position counts from 1") }
+            index = n - 1
+        }
+        set.placePill(source: t.source, id: t.id, zone: zone, index: index, order: order)
+        saveRules(set)
+    default:
+        fail(usage)
+    }
+case "rules":
+    guard words.count == 2 else { fail(usage) }
+    func load() -> RuleSet { loadRules(strict: words[1] == "check") }
+    switch words[1] {
+    case "add":
+        let path = need("file")
+        guard let data = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }
+        struct Pack: Decodable {
+            var owner: String?
+            var rules: [Rule]
+        }
+        let dec = JSONDecoder()
+        let pack: Pack
+        if let p = try? dec.decode(Pack.self, from: data) {
+            pack = p
+        } else if let list = try? dec.decode([Rule].self, from: data) {
+            pack = Pack(owner: nil, rules: list)
+        } else {
+            fail("\(path) is not a list of rules, or an object with \"owner\" and \"rules\"")
+        }
+        guard let owner = flags["owner"] ?? pack.owner, !owner.isEmpty else { fail("name the owner with --owner or an \"owner\" field in the file") }
+        var set = load()
+        let added = set.merge(pack.rules, owner: owner)
+        saveRules(set)
+        print("added \(added) rules owned by \(owner)")
+    case "remove":
+        let owner = need("owner")
+        var set = load()
+        let gone = set.remove(owner: owner)
+        saveRules(set)
+        print("removed \(gone) rules owned by \(owner)")
     case "path":
         print(Paths.rules)
     case "check":
@@ -147,9 +258,13 @@ case "rules":
             print("source \(name): \(p.enabled ? "on" : "off")\(p.zone.map { ", zone " + $0.rawValue } ?? "")")
         }
         print("quiet hours: \(set.quietHours.enabled ? "\(set.quietHours.start) to \(set.quietHours.end)" : "off")")
+        for (k, v) in set.goals.sorted(by: { $0.key < $1.key }) { print("goal \(k): \(Metric.number(v))") }
+        for p in set.pills where !p.enabled || p.zone != nil {
+            print("pill \(p.source)/\(p.id): \(p.enabled ? "on" : "off")\(p.zone.map { ", zone " + $0.rawValue } ?? "")")
+        }
         if set.rules.isEmpty { print("no rules: everything shows as sent") }
         for (i, r) in set.rules.enumerated() {
-            print("\(i + 1). \(r.enabled ? "" : "(off) ")\(r.name.isEmpty ? "" : r.name + ": ")\(r.summary)")
+            print("\(i + 1). \(r.enabled ? "" : "(off) ")\(r.owner.map { "[" + $0 + "] " } ?? "")\(r.name.isEmpty ? "" : r.name + ": ")\(r.summary)")
         }
     default:
         fail(usage)
