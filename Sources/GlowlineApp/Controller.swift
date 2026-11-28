@@ -43,6 +43,16 @@ final class Settings {
         get { d.stringArray(forKey: "knownSources") ?? [] }
         set { d.set(newValue, forKey: "knownSources") }
     }
+    var knownPills: [[String: String]] {
+        get { (d.array(forKey: "knownPills") as? [[String: String]]) ?? [] }
+        set { d.set(newValue, forKey: "knownPills") }
+    }
+    func readingOn(_ id: String, fallback: Bool) -> Bool {
+        d.object(forKey: "source." + id) == nil ? fallback : d.bool(forKey: "source." + id)
+    }
+    func setReadingOn(_ id: String, _ on: Bool) {
+        d.set(on, forKey: "source." + id)
+    }
     var sitSeconds: Double {
         if let s = ProcessInfo.processInfo.environment["GLOWLINE_SIT_SECONDS"].flatMap(Double.init), s > 0 { return s }
         return max(1, d.double(forKey: "sitMinutes")) * 60
@@ -50,6 +60,39 @@ final class Settings {
     var breakSeconds: Double {
         if let s = ProcessInfo.processInfo.environment["GLOWLINE_BREAK_SECONDS"].flatMap(Double.init), s > 0 { return s }
         return max(1, d.double(forKey: "breakMinutes")) * 60
+    }
+}
+
+struct KnownPill: Equatable {
+    var source: String
+    var id: String
+    var label: String
+    var zone: Zone
+    var measured: Bool
+}
+
+struct PillRow: Identifiable, Equatable {
+    let source: String
+    let id: String
+    let label: String
+    let zone: Zone
+    let enabled: Bool
+    let live: Bool
+    var key: String { Pill.key(source, id) }
+    var title: String { source + " / " + id }
+}
+
+final class Registered {
+    let source: ReadingSource
+    let zone: Zone
+    let defaultOn: Bool
+    var ids: [String] = []
+    var timer: Timer?
+
+    init(source: ReadingSource, zone: Zone, defaultOn: Bool) {
+        self.source = source
+        self.zone = zone
+        self.defaultOn = defaultOn
     }
 }
 
@@ -74,6 +117,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var calendar: CalendarSource?
     var calendarText: String?
     var health: HealthBridge?
+    var healthSig: String?
+    var known: [String: KnownPill] = [:]
+    var registered: [String: Registered] = [:]
+    var registeredOrder: [String] = []
     var demoRun = 0
     var ticks = 0
     var signals: [DispatchSourceSignal] = []
@@ -103,6 +150,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         tracker = SittingTracker(threshold: settings.sitSeconds, breakLength: settings.breakSeconds)
         log = SourceLog(names: settings.knownSources)
+        for o in settings.knownPills {
+            guard let source = o["source"], let id = o["id"] else { continue }
+            let k = KnownPill(source: source, id: id, label: o["label"] ?? id, zone: Zone(rawValue: o["zone"] ?? "") ?? .center, measured: true)
+            known[Pill.key(source, id)] = k
+        }
         model.controller = self
         loadRules()
         build()
@@ -115,10 +167,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.calendarTick() }
         if settings.calendarEnabled { setCalendar(true) }
         health = HealthBridge(
-            deliver: { [weak self] lines in self?.healthLines(lines) },
+            readings: { [weak self] rs in self?.healthReadings(rs) },
             moved: { [weak self] in self?.healthMoved() },
             changed: { [weak self] in self?.syncModel() })
-        if settings.healthEnabled { setHealth(true) }
+        applyHealth()
         if let tab = ProcessInfo.processInfo.environment["GLOWLINE_OPEN_SETTINGS"], !tab.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showSettings(tab: tab) }
         }
@@ -146,8 +198,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var changed = store.expire(now: Date())
         if ticks % 4 == 0 {
             loadRules()
-            if let health, health.on != settings.healthEnabled { setHealth(settings.healthEnabled) }
+            if let health, health.on != healthWanted { applyHealth() }
         }
+        if ticks % 60 == 0 { changed = true }
         if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
         if changed { render() }
     }
@@ -155,7 +208,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func render() {
         let snap = store.snapshot()
         let effect = engine.effect(store.effects, now: Date())
-        let pills = engine.present(snap.pills)
+        let pills = engine.present(snap.pills, now: Date())
         let r = reduced
         let paused = settings.paused
         let key = "\(effect.rawValue)|\(snap.burst)|\(r)|\(settings.thickness)"
@@ -172,8 +225,114 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let before = log.entries.count
         log.note(note ?? command, now: now)
         if log.entries.count != before { settings.knownSources = log.names }
-        engine.route(command).forEach { store.apply($0, now: now) }
+        remember(command)
+        engine.route(command, now: now).forEach { store.apply($0, now: now) }
         if window.visible { syncModel() }
+    }
+
+    func remember(_ command: Command) {
+        guard case let .data(d) = command, !Engine.exempt(d.source), d.ttl == nil else { return }
+        let k = KnownPill(source: d.source, id: d.id, label: d.label ?? d.metric ?? d.id, zone: d.zone, measured: true)
+        let key = Pill.key(d.source, d.id)
+        if known[key] == k { return }
+        known[key] = k
+        let all = known.values.sorted { $0.source + $0.id < $1.source + $1.id }.prefix(200)
+        settings.knownPills = all.map { ["source": $0.source, "id": $0.id, "label": $0.label, "zone": $0.zone.rawValue] }
+    }
+
+    func pillRows() -> [PillRow] {
+        struct Entry {
+            var source: String
+            var id: String
+            var label: String
+            var sent: Zone
+            var live: Bool
+            var seq: Int
+        }
+        var entries: [String: Entry] = [:]
+        var seq = 0
+        for p in store.snapshot().pills where !Engine.exempt(p.source) {
+            if p.expires != nil && engine.set.pref(p.source, p.id) == nil { continue }
+            entries[p.key] = Entry(source: p.source, id: p.id, label: p.label ?? p.metric ?? p.id, sent: p.zone, live: true, seq: seq)
+            seq += 1
+        }
+        for k in known.values.sorted(by: { $0.source + $0.id < $1.source + $1.id }) where entries[Pill.key(k.source, k.id)] == nil {
+            entries[Pill.key(k.source, k.id)] = Entry(source: k.source, id: k.id, label: k.label, sent: k.zone, live: false, seq: seq)
+            seq += 1
+        }
+        for p in engine.set.pills where entries[p.key] == nil {
+            entries[p.key] = Entry(source: p.source, id: p.id, label: p.id, sent: p.zone ?? .center, live: false, seq: seq)
+            seq += 1
+        }
+        var slots: [String: Int] = [:]
+        for (i, p) in engine.set.pills.enumerated() { slots[p.key] = i }
+        var out: [(Int, Int, Int, PillRow)] = []
+        for (key, e) in entries {
+            let prefs = engine.set.pref(e.source, e.id)
+            let zone = prefs?.zone ?? engine.set.sources[e.source]?.zone ?? e.sent
+            let row = PillRow(source: e.source, id: e.id, label: e.label, zone: zone, enabled: prefs?.enabled ?? true, live: e.live)
+            out.append((Zone.allCases.firstIndex(of: zone) ?? 0, slots[key] ?? Int.max, e.seq, row))
+        }
+        return out.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map(\.3)
+    }
+
+    func setPill(source: String, id: String, enabled: Bool) {
+        var set = engine.set
+        set.setPill(source: source, id: id, enabled: enabled)
+        saveRules(set)
+    }
+
+    func movePill(source: String, id: String, zone: Zone, index: Int) {
+        var set = engine.set
+        let row = pillRows().filter { $0.zone == zone }.map { (source: $0.source, id: $0.id) }
+        set.placePill(source: source, id: id, zone: zone, index: index, order: row)
+        saveRules(set)
+    }
+
+    func setGoal(_ metric: String, _ value: Double?) {
+        var set = engine.set
+        set.goals[metric] = value.flatMap { $0 > 0 ? $0 : nil }
+        saveRules(set)
+    }
+
+    func register(_ source: ReadingSource, zone: Zone = .right, defaultOn: Bool = false) {
+        let id = source.sourceID
+        registered[id]?.timer?.invalidate()
+        if registered[id] == nil { registeredOrder.append(id) }
+        let entry = Registered(source: source, zone: zone, defaultOn: defaultOn)
+        registered[id] = entry
+        entry.timer = Timer.scheduledTimer(withTimeInterval: max(1, source.interval), repeats: true) { [weak self] _ in self?.poll(id) }
+        poll(id)
+        syncModel()
+    }
+
+    func readingOn(_ id: String) -> Bool {
+        guard let entry = registered[id] else { return false }
+        return settings.readingOn(id, fallback: entry.defaultOn)
+    }
+
+    func setReading(_ id: String, _ on: Bool) {
+        settings.setReadingOn(id, on)
+        poll(id)
+        syncModel()
+    }
+
+    func poll(_ id: String) {
+        guard let entry = registered[id] else { return }
+        let now = Date()
+        guard readingOn(id), engine.wanted(source: id, ids: entry.ids) else {
+            if store.snapshot().pills.contains(where: { $0.source == id }) {
+                store.apply(.clear(source: id), now: now)
+                render()
+            }
+            return
+        }
+        let readings = entry.source.read()
+        let ids = readings.map(\.id)
+        for old in entry.ids where !ids.contains(old) { store.apply(.unpill(source: id, id: old), now: now) }
+        entry.ids = Array(Set(entry.ids + ids)).sorted()
+        for r in readings { post(.data(r.pill(source: id, zone: entry.zone))) }
+        render()
     }
 
     func handle(_ line: String) -> String? {
@@ -196,6 +355,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 one["pills"] = ((one["pills"] as? [[String: Any]]) ?? []).map { p -> [String: Any] in
                     var p = p
                     p["text"] = "(hidden)"
+                    p["value"] = nil
                     return p
                 }
                 sources[name] = one
@@ -221,6 +381,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             known[row.name] = k
         }
         o["known"] = known
+        o["goals"] = engine.set.goals
+        var position: [Zone: Int] = [:]
+        o["pills"] = pillRows().map { r -> [String: Any] in
+            position[r.zone, default: 0] += 1
+            return ["source": r.source, "id": r.id, "label": r.label, "zone": r.zone.rawValue, "enabled": r.enabled, "live": r.live,
+                    "position": position[r.zone] ?? 1]
+        }
         return o
     }
 
@@ -229,15 +396,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "sitting": return settings.sittingEnabled
         case CalendarPill.source: return settings.calendarEnabled
         case HealthStatus.source: return settings.healthEnabled
-        default: return engine.set.sources[source]?.enabled ?? true
+        default: return registered[source] != nil ? readingOn(source) : (engine.set.sources[source]?.enabled ?? true)
         }
     }
 
+    var builtIn: [String] { Controller.builtIn + registeredOrder }
+
     func rows() -> [SourceRow] {
-        let names = Controller.builtIn + Set(log.names + Array(engine.set.sources.keys)).subtracting(Controller.builtIn).sorted()
+        let fixed = builtIn
+        let names = fixed + Set(log.names + Array(engine.set.sources.keys)).subtracting(fixed).sorted()
         return names.map { name in
             let e = log.entries[name]
-            return SourceRow(name: name, builtIn: Controller.builtIn.contains(name), last: e?.last ?? "", at: e?.at)
+            return SourceRow(name: name, builtIn: fixed.contains(name), last: e?.last ?? "", at: e?.at)
         }
     }
 
@@ -251,12 +421,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if now == rulesStamp { return }
         rulesStamp = now
         guard let data = FileManager.default.contents(atPath: Paths.rules) else {
-            return saveRules(engine.set)
+            var fresh = engine.set
+            _ = fresh.seed()
+            return saveRules(fresh)
         }
         do {
-            engine = Engine(try RuleSet.parse(data))
+            var parsed = try RuleSet.parse(data)
             rulesError = nil
             store.apply(.unpill(source: Controller.own, id: "rules"), now: Date())
+            if parsed.seed() { return saveRules(parsed) }
+            engine = Engine(parsed)
         } catch {
             rulesError = "\(error)"
             store.apply(.pill(source: Controller.own, id: "rules", kind: .info, text: "RULES FILE ERROR", zone: .right, ttl: nil, open: nil), now: Date())
@@ -293,7 +467,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func syncModel() {
-        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: health?.note ?? HealthStatus.off.text)
+        var on: [String: Bool] = [:]
+        for id in registeredOrder { on[id] = readingOn(id) }
+        var titles: [String: String] = [:]
+        for (id, entry) in registered { titles[id] = entry.source.title }
+        model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: healthNote(),
+                   pills: pillRows(), readingOn: on, readingTitles: titles)
+    }
+
+    func healthNote() -> String {
+        if settings.healthEnabled && !healthWanted { return "On, but every health pill is switched off in Pills, so nothing is fetched." }
+        return health?.note ?? HealthStatus.off.text
     }
 
     func calendarNote() -> String {
@@ -308,9 +492,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func test(_ rule: Rule, sample text: String) -> String {
         var r = rule
         r.enabled = true
-        let one = Engine(RuleSet(rules: [r]))
+        let one = Engine(RuleSet(rules: [r], goals: engine.set.goals))
         let body = text.trimmingCharacters(in: .whitespaces).isEmpty ? "Sample message" : text
-        let sample = Command.pill(source: r.source == "*" ? "sample" : r.source, id: "sample", kind: r.kind ?? .info, text: body, zone: .center, ttl: nil, open: nil)
+        let from = r.source == "*" ? "sample" : r.source
+        let sample: Command
+        if r.measures {
+            let typed = Double(body.trimmingCharacters(in: .whitespaces))
+            let guess = r.atLeast ?? r.above.map { $0 + 1 } ?? r.below.map { $0 - 1 } ?? r.atMost ?? 0
+            let metric = r.metric.flatMap { $0.isEmpty ? nil : $0 } ?? "sample"
+            sample = .data(DataPill(source: from, id: "sample", kind: r.kind ?? .info, zone: .center, metric: metric, value: typed ?? guess, label: metric))
+        } else {
+            sample = .pill(source: from, id: "sample", kind: r.kind ?? .info, text: body, zone: .center, ttl: nil, open: nil)
+        }
         let trial = Store()
         let now = Date()
         let routed = one.route(sample)
@@ -329,7 +522,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func sitting() {
         let source = "sitting"
-        guard settings.sittingEnabled else {
+        guard settings.sittingEnabled, engine.shows(source, "move") else {
             store.apply(.clear(source: source), now: Date())
             return render()
         }
@@ -338,7 +531,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = Date()
         if let sat = tracker.tick(idle: idle, now: now) {
             post(.strip(source: source, effect: .wave, ttl: nil))
-            post(.pill(source: source, id: "move", kind: .needs, text: SittingTracker.label(sat), zone: .left, ttl: nil, open: nil))
+            post(.data(DataPill(source: source, id: "move", kind: .needs, text: SittingTracker.label(sat), zone: .left, metric: "sitting",
+                                value: (sat / 60).rounded(.down), unit: "min", label: "sitting")))
         } else {
             store.apply(.clear(source: source), now: now)
         }
@@ -366,7 +560,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func calendarTick() {
         let source = CalendarPill.source
         let now = Date()
-        guard settings.calendarEnabled, let calendar, let next = CalendarPill.next(calendar.events(now: now), now: now) else {
+        guard settings.calendarEnabled, engine.shows(source, CalendarPill.id), let calendar, let next = CalendarPill.next(calendar.events(now: now), now: now) else {
             if calendarText != "" {
                 calendarText = ""
                 store.apply(.clear(source: source), now: now)
@@ -382,8 +576,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
+    var healthWanted: Bool {
+        settings.healthEnabled && engine.wanted(source: HealthStatus.source, ids: HealthReadings.ids)
+    }
+
     func setHealth(_ on: Bool) {
         settings.healthEnabled = on
+        applyHealth()
+    }
+
+    func applyHealth() {
+        let on = healthWanted
+        healthSig = nil
         if !on { store.apply(.clear(source: HealthStatus.source), now: Date()) }
         health?.set(on)
         if on && HealthBridge.pushes { NSApp.registerForRemoteNotifications() }
@@ -391,15 +595,26 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
-    func healthLines(_ lines: [String]) {
-        guard settings.healthEnabled else { return }
-        for line in lines {
-            guard let c = try? Command.parse(line) else { continue }
-            if case let .pill(source, id, kind, _, zone, ttl, open) = c {
-                post(c, note: .pill(source: source, id: id, kind: kind, text: "today's numbers", zone: zone, ttl: ttl, open: open))
-            } else {
-                post(c)
+    func healthReadings(_ readings: [Reading]?) {
+        let source = HealthStatus.source
+        guard healthWanted else { return }
+        let now = Date()
+        guard let readings else {
+            if healthSig != "" {
+                healthSig = ""
+                store.apply(.clear(source: source), now: now)
+                render()
             }
+            return
+        }
+        let sig = readings.map { "\($0.id)=\($0.text)" }.joined(separator: "|")
+        if sig == healthSig { return }
+        healthSig = sig
+        let ids = readings.map(\.id)
+        for p in store.snapshot().pills where p.source == source && !ids.contains(p.id) { store.apply(.unpill(source: source, id: p.id), now: now) }
+        for r in readings {
+            post(.data(r.pill(source: source, zone: .left)),
+                 note: .pill(source: source, id: r.id, kind: .info, text: "today's numbers", zone: .left, ttl: nil, open: nil))
         }
         render()
     }
