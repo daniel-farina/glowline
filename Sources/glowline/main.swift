@@ -24,6 +24,9 @@ glowline: drive the Glowline strip and pills
       ZONE is a name like Asia/Tokyo, or LABEL=Asia/Tokyo
   glowline weather --city NAME | --lat N --lon N | --fahrenheit on|off | off
       weather comes from Open-Meteo for the place you give; nothing is fetched until a place is set
+  glowline water AMOUNT | undo | glass ML
+      logs water: 250, 250ml, 0.5l, 8oz, "1 glass". Shown on the bar at once and written to Apple Health by the iPhone app.
+      undo removes the last entry while the iPhone has not written it yet; glass sets the size of a glass (250 ml unless changed)
   glowline pills list
   glowline pills enable SOURCE/ID
   glowline pills disable SOURCE/ID
@@ -220,6 +223,38 @@ case "clock":
     default:
         fail(usage)
     }
+case "water":
+    guard words.count >= 2 else { fail(usage) }
+    func ask(_ line: String) -> [String: Any] {
+        guard let reply = UnixSocket.request(Paths.socket, [line]),
+              let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any] else {
+            fail("Glowline is not running (no answer on \(Paths.socket))")
+        }
+        if o["ok"] as? Bool != true { fail(o["error"] as? String ?? reply) }
+        return o
+    }
+    if words[1] == "undo" {
+        guard words.count == 2 else { fail(usage) }
+        let o = ask(Control.water(.undo).line)
+        print("Removing the last entry (\(WaterAmount.describe(o["undoing"] as? Double ?? 0))).")
+        break
+    }
+    if words[1] == "glass" {
+        guard words.count == 3, let ml = WaterAmount.parse(words[2]), ml >= WaterAmount.minGlass, ml <= WaterAmount.maxGlass else {
+            fail("glass takes a size between \(Int(WaterAmount.minGlass)) and \(Int(WaterAmount.maxGlass)) ml, such as 300 or 10oz")
+        }
+        send(Control.config(key: Control.Key.waterGlass.rawValue, value: .number(ml)).line)
+        print("A glass is now \(WaterAmount.describe(ml)).")
+        break
+    }
+    let text = words.dropFirst().joined(separator: " ")
+    let status = ask(Command.status.line)
+    let glass = WaterAmount.glass((status["water"] as? [String: Any])?["glass"] as? Double)
+    guard let ml = WaterAmount.parse(text, glass: glass) else {
+        fail("cannot read \"\(text)\" as an amount. Try 250, 250ml, 0.5l, 8oz or \"1 glass\" (at most \(Int(WaterAmount.maximum)) ml)")
+    }
+    let o = ask(Control.water(.log(milliliters: ml)).line)
+    print("Logged \(WaterAmount.describe(ml)). \(o["note"] as? String ?? "")")
 case "weather":
     func config(_ key: Control.Key, _ value: ConfigValue) {
         let line = Control.config(key: key.rawValue, value: value).line
