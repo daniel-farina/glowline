@@ -11,6 +11,10 @@ glowline: drive the Glowline strip and pills
       zones: \(Zone.allCases.map(\.rawValue).joined(separator: ", "))
   glowline pill rm --id ID [--source NAME]
   glowline clear [--source NAME]
+  glowline notify --text TEXT [--title TITLE] [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--id ID] [--source NAME]
+      a short message that leaves by itself after 10 seconds; the default source is "notify"
+  glowline sources
+  glowline rules list | path | check
   glowline status
   glowline demo
   glowline send '<json>'
@@ -96,6 +100,60 @@ case "pill":
     }
 case "clear":
     send(.clear(source: source))
+case "notify":
+    guard words.count == 1 else { fail(usage) }
+    let title = flags["title"] ?? ""
+    let body = flags["text"] ?? ""
+    guard !title.isEmpty || !body.isEmpty else { fail("missing --text") }
+    let text = title.isEmpty || body.isEmpty ? title + body : title + ": " + body
+    let life: Double? = flags["ttl"] == nil ? 10 : ttl()
+    send(.pill(source: flags["source"] ?? "notify", id: flags["id"] ?? (title.isEmpty ? "note" : title.lowercased()), kind: pick(flags["kind"] ?? "info", "kind"),
+               text: text, zone: pick(flags["zone"] ?? "center", "zone"), ttl: life, open: flags["open"]))
+case "sources":
+    guard let reply = UnixSocket.request(Paths.socket, [Command.status.line]),
+          let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any],
+          let known = o["known"] as? [String: [String: Any]] else {
+        fail("Glowline is not running (no answer on \(Paths.socket))")
+    }
+    for name in known.keys.sorted() {
+        let k = known[name] ?? [:]
+        let on = k["enabled"] as? Bool == false ? "off" : "on "
+        let zone = (k["zone"] as? String).map { "zone " + $0 } ?? "zone as sent"
+        let last = (k["last"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "nothing received yet"
+        print("\(on)  \(name.padding(toLength: 18, withPad: " ", startingAt: 0))  \(zone.padding(toLength: 13, withPad: " ", startingAt: 0))  \(last)")
+    }
+case "rules":
+    guard words.count == 2 else { fail(usage) }
+    func load() -> RuleSet {
+        guard let data = FileManager.default.contents(atPath: Paths.rules) else {
+            if words[1] == "check" { fail("no rules file at \(Paths.rules)") }
+            return RuleSet()
+        }
+        do {
+            return try RuleSet.parse(data)
+        } catch {
+            fail("\(Paths.rules)\n\(error)")
+        }
+    }
+    switch words[1] {
+    case "path":
+        print(Paths.rules)
+    case "check":
+        let set = load()
+        print("ok: \(set.rules.count) rules, \(set.sources.count) source settings, quiet hours \(set.quietHours.enabled ? "\(set.quietHours.start) to \(set.quietHours.end)" : "off")")
+    case "list":
+        let set = load()
+        for (name, p) in set.sources.sorted(by: { $0.key < $1.key }) {
+            print("source \(name): \(p.enabled ? "on" : "off")\(p.zone.map { ", zone " + $0.rawValue } ?? "")")
+        }
+        print("quiet hours: \(set.quietHours.enabled ? "\(set.quietHours.start) to \(set.quietHours.end)" : "off")")
+        if set.rules.isEmpty { print("no rules: everything shows as sent") }
+        for (i, r) in set.rules.enumerated() {
+            print("\(i + 1). \(r.enabled ? "" : "(off) ")\(r.name.isEmpty ? "" : r.name + ": ")\(r.summary)")
+        }
+    default:
+        fail(usage)
+    }
 case "status":
     send(Command.status.line, print: true)
 case "send":
