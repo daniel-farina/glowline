@@ -1,0 +1,55 @@
+import Foundation
+
+public enum PillText {
+    public static let shortLimit = 12
+
+    static func isNumber(_ token: Substring) -> Bool {
+        guard let first = token.first, first.isNumber else { return false }
+        return token.allSatisfy { $0.isNumber || ".,:%+-/".contains($0) }
+    }
+
+    public static func compact(_ text: String) -> String {
+        let tokens = text.split(separator: " ", omittingEmptySubsequences: true)
+        if let i = tokens.firstIndex(where: isNumber) {
+            var out = String(tokens[i])
+            if i + 1 < tokens.count, tokens[i + 1].count <= 3, !isNumber(tokens[i + 1]) { out += " " + tokens[i + 1] }
+            return out
+        }
+        guard let first = tokens.first else { return "" }
+        let head = first.hasSuffix(":") ? String(first.dropLast()) : String(first)
+        if head.count <= shortLimit { return head }
+        return String(head.prefix(shortLimit - 1)) + "\u{2026}"
+    }
+
+    public static func text(_ text: String, _ form: PillForm) -> String {
+        switch form {
+        case .full: return text
+        case .compact: return compact(text)
+        case .icon: return ""
+        }
+    }
+}
+
+public extension Kind {
+    var urgent: Bool { self == .critical || self == .blocked || self == .needs }
+
+    var layoutPriority: Int {
+        switch self {
+        case .critical: return 5
+        case .blocked: return 4
+        case .needs: return 3
+        case .working, .magenta, .violet, .done: return 2
+        case .info: return 0
+        }
+    }
+}
+
+public extension Pill {
+    func shown(as form: PillForm) -> Pill {
+        form == .full ? self : Pill(source: source, id: id, kind: kind, text: PillText.text(text, form), zone: zone, open: open, expires: expires)
+    }
+
+    static func more(_ count: Int, zone: Zone, urgent: Bool) -> Pill {
+        Pill(source: "glowline.layout", id: "more." + zone.rawValue, kind: urgent ? .needs : .info, text: "+\(count)", zone: zone, open: nil, expires: nil)
+    }
+}
