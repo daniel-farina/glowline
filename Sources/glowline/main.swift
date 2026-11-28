@@ -34,6 +34,8 @@ glowline: drive the Glowline strip and pills
   glowline rules add --file FILE [--owner NAME]
       adds the rules in FILE, tagged with the owner, replacing that owner's earlier rules
   glowline rules remove --owner NAME
+  glowline history status | clear | on | off | refresh
+      the history kept on this Mac for charts; values are never printed
   glowline styles
       lists the strip and pill styles you can choose in Settings, Animations
   glowline status
@@ -370,6 +372,21 @@ case "rules":
     default:
         fail(usage)
     }
+case "history":
+    let action = words.count > 1 ? words[1] : "status"
+    var o: [String: Any] = ["op": "history"]
+    switch action {
+    case "status", "clear", "refresh": o["action"] = action
+    case "on", "off":
+        o["action"] = "keep"
+        o["on"] = action == "on"
+    default: fail(usage)
+    }
+    guard let reply = UnixSocket.request(Paths.socket, [encode(o)]) else {
+        fail("Glowline is not running (no answer on \(Paths.socket))")
+    }
+    print(reply)
+    if ((try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any])?["ok"] as? Bool != true { exit(1) }
 case "status":
     send(Command.status.line, print: true)
 case "send":

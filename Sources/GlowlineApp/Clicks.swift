@@ -216,6 +216,7 @@ extension Controller {
     func clicked(_ p: Pill) {
         if p.source == "glowline.layout" { return showSettings(tab: "pills") }
         if openLink(p.open) { return }
+        if chartOnClick(p) { return showChart(p) }
         switch p.source {
         case CalendarPill.source:
             if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
@@ -276,6 +277,10 @@ extension Controller {
             for a in extra { add(a.title, to: menu) { [weak self] in _ = self?.openLink(a.open) } }
             if Actions.url(p.open) != nil { add("Open", to: menu) { [weak self] in _ = self?.openLink(p.open) } }
             if !extra.isEmpty || Actions.url(p.open) != nil { menu.addItem(.separator()) }
+            if canChart(p) {
+                add("Show Chart", to: menu) { [weak self] in self?.showChart(p) }
+                menu.addItem(.separator())
+            }
             add("Hide This Pill", to: menu) { [weak self] in self?.hidePill(p) }
             add("Hide Everything from \(p.source)", to: menu) { [weak self] in self?.hideSource(p.source) }
             add("Mute for 1 Hour", to: menu) { [weak self] in self?.mute(p, seconds: 3600) }

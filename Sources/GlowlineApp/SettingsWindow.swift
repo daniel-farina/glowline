@@ -349,6 +349,7 @@ struct PillsTab: View {
                                         Text(row.title + (model.readingTitles[row.source].map { "  ·  " + ($0.split(separator: ":").first.map(String.init) ?? $0) } ?? "") + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
+                                    ChartToggle(source: row.source, id: row.id)
                                     Picker("Zone", selection: model.pillZone(row)) {
                                         ForEach(Zone.allCases, id: \.self) { Text(title($0)).tag($0) }
                                     }
@@ -380,6 +381,7 @@ struct PillsTab: View {
                 TextField("12", text: model.goal("stand")).frame(width: 60)
                 Spacer()
             }
+            HistoryControls()
         }
         .padding(.top, 8)
     }
