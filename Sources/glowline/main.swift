@@ -16,6 +16,14 @@ glowline: drive the Glowline strip and pills
   glowline notify --text TEXT [--title TITLE] [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--id ID] [--source NAME]
       a short message that leaves by itself after 10 seconds; the default source is "notify"
   glowline sources
+  glowline sources enable NAME | disable NAME
+      built in: sitting, calendar, health, phone, battery, system, network, focus, clock, weather
+  glowline focus start [MINUTES] | break [MINUTES] | pause | resume | cancel
+      a focus countdown in the center of the bar; 25 minutes of focus and 5 of break unless given
+  glowline clock list | add ZONE | rm ZONE | clear | --twelve-hour on|off
+      ZONE is a name like Asia/Tokyo, or LABEL=Asia/Tokyo
+  glowline weather --city NAME | --lat N --lon N | --fahrenheit on|off | off
+      weather comes from Open-Meteo for the place you give; nothing is fetched until a place is set
   glowline pills list
   glowline pills enable SOURCE/ID
   glowline pills disable SOURCE/ID
@@ -153,6 +161,86 @@ case "notify":
     let life: Double? = flags["ttl"] == nil ? 10 : ttl()
     send(.pill(source: flags["source"] ?? "notify", id: flags["id"] ?? (title.isEmpty ? "note" : title.lowercased()), kind: pick(flags["kind"] ?? "info", "kind"),
                text: text, zone: pick(flags["zone"] ?? "center", "zone"), ttl: life, open: flags["open"]))
+case "sources" where words.count > 1:
+    guard words.count == 3, ["enable", "disable"].contains(words[1]) else { fail(usage) }
+    send(Control.source(id: words[2], on: words[1] == "enable").line)
+case "focus":
+    guard words.count >= 2, words.count <= 3 else { fail(usage) }
+    func minutes(_ fallback: Double) -> Double {
+        guard words.count == 3 else { return fallback }
+        guard let m = Double(words[2]), m > 0, m <= Control.maxMinutes else { fail("minutes must be a number more than 0") }
+        return m
+    }
+    switch words[1] {
+    case "start": send(Control.focus(.start(minutes: minutes(25))).line)
+    case "break", "rest": send(Control.focus(.rest(minutes: minutes(5))).line)
+    case "pause" where words.count == 2: send(Control.focus(.pause).line)
+    case "resume" where words.count == 2: send(Control.focus(.resume).line)
+    case "cancel" where words.count == 2, "stop" where words.count == 2: send(Control.focus(.cancel).line)
+    default: fail(usage)
+    }
+case "clock":
+    func onOff(_ v: String, _ flag: String) -> Bool {
+        guard v == "on" || v == "off" else { fail("--\(flag) takes on or off") }
+        return v == "on"
+    }
+    if let t = flags["twelve-hour"] { send(Control.config(key: Control.Key.clockTwelveHour.rawValue, value: .flag(onOff(t, "twelve-hour"))).line) }
+    guard let reply = UnixSocket.request(Paths.socket, [Command.status.line]),
+          let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any] else {
+        fail("Glowline is not running (no answer on \(Paths.socket))")
+    }
+    var zones = (o["clockZones"] as? [String]) ?? []
+    func save() {
+        let line = Control.config(key: Control.Key.clockZones.rawValue, value: zones.isEmpty ? .none : .list(zones)).line
+        do { _ = try Control.parse(line) } catch { fail("\(error)") }
+        send(line)
+    }
+    switch words.count > 1 ? words[1] : (flags["twelve-hour"] == nil ? "" : "done") {
+    case "list":
+        if zones.isEmpty { print("no time zones listed") }
+        zones.forEach { print($0) }
+    case "add":
+        guard words.count == 3 else { fail(usage) }
+        if !zones.contains(words[2]) { zones.append(words[2]) }
+        save()
+    case "rm":
+        guard words.count == 3 else { fail(usage) }
+        zones.removeAll { $0 == words[2] || $0.hasSuffix("=" + words[2]) || $0.hasPrefix(words[2] + "=") }
+        save()
+    case "clear":
+        zones = []
+        save()
+    case "done":
+        break
+    default:
+        fail(usage)
+    }
+case "weather":
+    func config(_ key: Control.Key, _ value: ConfigValue) {
+        let line = Control.config(key: key.rawValue, value: value).line
+        do { _ = try Control.parse(line) } catch { fail("\(error)") }
+        send(line)
+    }
+    if words.count == 2, words[1] == "off" {
+        config(.weatherCity, .none)
+        config(.weatherLatitude, .none)
+        config(.weatherLongitude, .none)
+        send(Control.source(id: "weather", on: false).line)
+        break
+    }
+    guard words.count == 1, flags["city"] != nil || flags["lat"] != nil || flags["lon"] != nil || flags["fahrenheit"] != nil else { fail(usage) }
+    if let f = flags["fahrenheit"] {
+        guard f == "on" || f == "off" else { fail("--fahrenheit takes on or off") }
+        config(.weatherFahrenheit, .flag(f == "on"))
+    }
+    if flags["lat"] != nil || flags["lon"] != nil {
+        guard let lat = Double(need("lat")), let lon = Double(need("lon")) else { fail("--lat and --lon must be numbers") }
+        config(.weatherCity, .none)
+        config(.weatherLatitude, .number(lat))
+        config(.weatherLongitude, .number(lon))
+    }
+    if let city = flags["city"] { config(.weatherCity, .text(city)) }
+    if flags["city"] != nil || flags["lat"] != nil { send(Control.source(id: "weather", on: true).line) }
 case "sources":
     guard let reply = UnixSocket.request(Paths.socket, [Command.status.line]),
           let o = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? [String: Any],

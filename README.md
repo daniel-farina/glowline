@@ -11,6 +11,8 @@ Glowline draws in its own click-through layer above the menu bar. It moves nothi
 - **Many sources at once**: every sender names itself. The most urgent strip effect across all sources wins, in this order: critical, blocked, needs, working, rainbow, done, idle.
 - **Your rules**: mute a source, restyle its pills, escalate a message to a strip effect, set quiet hours. Edit them in Settings or in a JSON file.
 - **A calendar countdown** (off until you turn it on): your next event today, such as `STANDUP IN 12 MIN`.
+- **Built in sources you switch on**: battery, system load, network, a focus timer, world clock and weather. See "Built in sources".
+- **Health and messages from your iPhone**: today's figures as pills, and any Shortcuts automation on the phone can put a pill on the Mac. See "Health from your iPhone".
 - **A sitting reminder**: after 60 minutes at the keyboard without a 5 minute break, a slow orange wave and a `SITTING 60 MIN, MOVE` pill appear. They clear after a break.
 
 ## Build and run
@@ -49,6 +51,12 @@ glowline demo
 glowline send '{"op":"strip","source":"build","effect":"critical"}'
 glowline notify --title Deploy --text "api is live" --kind done
 glowline sources
+glowline sources enable battery
+glowline sources disable system
+glowline focus start 25
+glowline focus pause
+glowline clock add Asia/Tokyo
+glowline weather --city Lisbon
 glowline rules list
 glowline rules check
 glowline rules path
@@ -78,6 +86,7 @@ Send one JSON object per line. Unknown fields are ignored.
 - A pill with a `value` is a measured pill. `metric` is the stable name rules match on (it defaults to the `id`), `unit` and `label` describe the number, `icon` is an emoji or a few characters drawn in front, and `goal` is the target for that number. `text` may be left out: it is then made from the value and the label, such as `6,240 STEPS`. All of these fields are optional, and messages without them behave exactly as before.
 - `clear` removes that source's pills and effect.
 - `status` answers with one line: `version`, the winning `effect`, each source with its effect and pills, `pills` (every pill Glowline knows, with its zone, position and switch), `shown` (what is on the bar after your rules) and `goals`.
+- Three more ops change settings instead of posting: `{"op":"focus","action":"start|rest|pause|resume|cancel","minutes":25}`, `{"op":"source","id":"battery","on":true}` and `{"op":"config","key":"clockZones","value":["Asia/Tokyo"]}` (keys: `clockZones`, `clockTwelveHour`, `weatherCity`, `weatherLatitude`, `weatherLongitude`, `weatherFahrenheit`; `null` clears one). The command line uses these.
 - A valid `strip`, `pill`, `pill_rm` or `clear` gets no reply. An unknown op or a malformed message gets one line: `{"ok":false,"error":"..."}`.
 - State outlives the connection. Send and disconnect; things stay until `pill_rm`, `clear`, a `ttl`, or the app quitting.
 - A `done` effect ends by itself after 4 seconds and a `done` pill after 6, unless you give a `ttl`.
@@ -91,7 +100,7 @@ make test || glowline notify --source ci --title Tests --text "failed" --kind bl
 glowline pill rm --source ci --id tests
 ```
 
-Messages from another device, such as a phone, need something on this Mac that receives them and posts to the socket. Glowline does not listen on the network.
+Glowline does not listen on the network. Messages from your iPhone come through your own iCloud instead: see "Messages from your iPhone" below.
 
 ## Measured pills from your app
 
@@ -204,6 +213,29 @@ Every field is optional. If the file cannot be read, Glowline keeps the last goo
 
 Sources whose name is `glowline` or starts with `glowline.` are Glowline's own and skip the rules.
 
+## Built in sources
+
+Each one is a source like any other: its pills go through your rules, and every pill has its own switch, zone and position in Settings, Pills. A source that is off is not read at all.
+
+| Source | Pills | Default | Turn it on |
+|---|---|---|---|
+| `battery` | This Mac's battery, plus Apple keyboard, mouse and trackpad | off | `glowline sources enable battery` |
+| `system` | `cpu`, `memory`, `pressure`, `disk` (free space), `thermal` | off | `glowline sources enable system` |
+| `network` | `online` (Wi-Fi, wired, hotspot or offline) and `vpn` | off | `glowline sources enable network` |
+| `focus` | A countdown, only while a timer runs | on | `glowline focus start` |
+| `clock` | The time in each zone you list | off | `glowline clock add Asia/Tokyo` then `glowline sources enable clock` |
+| `weather` | `temperature` and `condition` | off | `glowline weather --city Lisbon` |
+
+Every source also has a switch in Settings, Sources. They show in the right zone, the focus timer in the center. Each pill is a measured pill, so value rules work on them: a rule on the measure `battery` below 20 can turn that pill amber. `docs/sources.md` lists the value every pill carries.
+
+**Focus timer.** `glowline focus start` runs 25 minutes, `glowline focus start 50` any other length, `glowline focus break` a 5 minute break (`break 10` for longer), and `pause`, `resume` and `cancel` do what they say. The pill reads `FOCUS 18:42`. When it reaches zero a green `FOCUS DONE` pill and the done effect appear. A running timer survives a restart of the app.
+
+**World clock.** List zones in Settings, Sources ("World clock zones", separated by commas) or with `glowline clock add`. An entry is a zone name such as `Asia/Tokyo`, shown as `TOKYO`, or `LABEL=America/New_York` to name it yourself. `glowline clock list`, `rm` and `clear` manage the list, and `glowline clock --twelve-hour on` switches the format. At most 8 zones.
+
+**Weather.** Type a city in Settings, Sources ("Weather place") or run `glowline weather --city NAME`. For an exact spot use `glowline weather --lat 38.72 --lon -9.14`. `--fahrenheit on` switches the unit and `glowline weather off` forgets the place and stops the source. The figures come from Open-Meteo, which needs no key and no account. Nothing is requested until a place is set, coordinates are rounded to two decimals before they are sent, and there is one request every 15 minutes at most. `glowline status` only says whether a place is set, not which.
+
+**Limits.** Keyboard, mouse and trackpad batteries come from a system value Apple does not document, so a later macOS can break them. AirPods and other audio devices cannot be read. "VPN ON" means a tunnel is up with an IPv4 address; it cannot tell which product made it. No network names or addresses are ever read.
+
 ## Calendar
 
 Turn on **calendar** in Settings, Sources. macOS asks once for calendar access. Glowline then shows your next event today in the right zone: `STANDUP IN 12 MIN`, in the `needs` colour from 5 minutes before, `STANDUP NOW` at the start, gone 5 minutes after. All-day events are ignored.
@@ -237,7 +269,9 @@ Reduced motion replaces the strobe, sparks, chase, comets and the pill shake wit
 
 ## Health from your iPhone
 
-Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads today's steps, active energy, distance and stand hours and saves them to your own private iCloud database. The Mac app reads that record and shows the figures as dim pills in the left zone, from a built in source named `health`. It is off until you turn it on in the menu ("Health from iPhone") or in Settings, Sources.
+Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads the figures you choose to share and saves them to your own private iCloud database. The Mac app reads that record and shows each figure as its own dim pill in the left zone, from a built in source named `health`.
+
+Steps, active energy, distance, stand hours and exercise minutes are shared from the start. Sleep last night, resting, latest and walking heart rate, workouts, mindful minutes, water, flights climbed and the phone's battery are off until you switch them on in the iPhone app under "What to share". Every shared figure gets its own switch, zone and position in Settings, Pills (`health/steps`, `health/sleep`, `health/battery` and so on), and value rules can judge each one. It is off until you turn it on in the menu ("Health from iPhone") or in Settings, Sources.
 
 There are two builds, and only one of them can reach iCloud.
 
@@ -263,14 +297,24 @@ The Mac must be signed in to the same Apple account as the iPhone. The signed bu
 | `waiting` | No record yet. Open Glowline on the iPhone and allow Health |
 | `stale` | The last record is from an earlier day. No pills until the phone syncs today |
 | `live` | Showing today's figures |
-| `error` | iCloud refused or did not answer. `problem` carries the reason. Glowline tries again every five minutes |
+| `error` | iCloud refused or did not answer. `problem` carries the reason. Glowline tries again every minute |
 
 Things to know:
 
 - **The figures are about an hour behind.** iOS wakes the iPhone app roughly hourly in the background. Opening it syncs at once.
-- **Updates arrive by push, with a check every five minutes as a fallback.**
+- **Updates arrive by push, with a check every minute as a fallback.**
+- **The phone's battery is only as fresh as the last sync.** iOS does not wake the app when the charge changes.
 - **Moving clears the sitting reminder.** A gain of 30 steps or more between two updates restarts the sitting clock.
 - **A new app identifier can take a while to work.** Right after the first signed build, iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
 - **Time zones.** A record counts as today's for 24 hours from the start of the phone's day, so a phone in another time zone than the Mac still shows.
 - **Figures stay local.** `glowline status` shows health pills with their text hidden, and nothing is logged.
-- `GLOWLINE_HEALTH_FILE=/path/to/snapshot.json` makes any build read a JSON snapshot from a file, for trying the layout without an iPhone. `GLOWLINE_HEALTH_POLL` sets the check interval in seconds.
+- `GLOWLINE_HEALTH_FILE=/path/to/snapshot.json` makes any build read a JSON snapshot from a file, for trying the layout without an iPhone. `GLOWLINE_HEALTH_POLL` sets the check interval in seconds, and `GLOWLINE_PHONE_FILE` does the same for phone messages (a JSON list of `id`, `text`, `kind`, `seconds`, `createdAt`).
+
+### Messages from your iPhone
+
+The iPhone app adds a "Send to Glowline" action to Shortcuts, with a text, a style and how many seconds to show. Put it in any automation: arriving home, battery below 20%, a Focus switching on, a timer ending. The message travels through the same private iCloud database, and the Mac shows it as a pill in the center zone from the source `phone`, then removes it from iCloud.
+
+- Phone messages need "Health from iPhone" switched on and the signed build, because they use the same iCloud connection. They keep arriving even if every health pill is switched off.
+- `phone` is a normal source: switch it off in Settings, Sources, move it to another zone, or write rules for it. The example rule that turns "failed" red applies to it too.
+- A message older than 15 minutes when the Mac reads it is dropped, so a Mac that was asleep does not wake to a pile of old pills.
+- Without a push, a message can take up to a minute to appear.
