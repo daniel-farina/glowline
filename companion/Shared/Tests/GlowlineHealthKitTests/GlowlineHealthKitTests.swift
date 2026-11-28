@@ -135,4 +135,14 @@ final class GlowlineHealthKitTests: XCTestCase {
         XCTAssertEqual(CloudAccountState(.restricted), .restricted)
         XCTAssertEqual(CloudAccountState(.couldNotDetermine), .unknown)
     }
+
+    func testADayCoversTwentyFourHoursFromItsStartWhateverTheTimeZone() {
+        let snapshot = sample()
+        var far = Calendar(identifier: .gregorian)
+        far.timeZone = TimeZone(secondsFromGMT: -12 * 3600) ?? .current
+        XCTAssertTrue(snapshot.isForDay(day, calendar: far))
+        XCTAssertTrue(snapshot.isForDay(day.addingTimeInterval(23 * 3600), calendar: far))
+        XCTAssertFalse(snapshot.isForDay(day.addingTimeInterval(24 * 3600), calendar: far))
+        XCTAssertFalse(snapshot.isForDay(day.addingTimeInterval(-3600), calendar: far))
+    }
 }

@@ -31,6 +31,7 @@ public struct HealthSnapshot: Codable, Equatable, Sendable {
     }
 
     public func isForDay(_ day: Date, calendar: Calendar = .current) -> Bool {
-        calendar.isDate(date, inSameDayAs: day)
+        let age = day.timeIntervalSince(date)
+        return age >= -300 && age < 86400
     }
 }

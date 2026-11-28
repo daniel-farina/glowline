@@ -204,5 +204,6 @@ Things to know:
 - **Updates arrive by push, with a check every five minutes as a fallback.**
 - **Moving clears the sitting reminder.** A gain of 30 steps or more between two updates restarts the sitting clock.
 - **A new app identifier can take a while to work.** Right after the first signed build, iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
+- **Time zones.** A record counts as today's for 24 hours from the start of the phone's day, so a phone in another time zone than the Mac still shows.
 - **Figures stay local.** `glowline status` shows health pills with their text hidden, and nothing is logged.
 - `GLOWLINE_HEALTH_FILE=/path/to/snapshot.json` makes any build read a JSON snapshot from a file, for trying the layout without an iPhone. `GLOWLINE_HEALTH_POLL` sets the check interval in seconds.
