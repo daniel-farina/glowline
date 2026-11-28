@@ -18,7 +18,15 @@ Glowline draws in its own click-through layer above the menu bar. It moves nothi
 - **Your iPhone.** Apple Health figures as pills, and any Shortcuts automation on the phone can put a pill on the Mac, through your own private iCloud.
 - **Smart placement.** Pills go only where the menu bar is free, and shrink or fold when space runs out.
 
-## Quick start
+## Download
+
+Get the latest signed and notarized build from the [releases page](https://github.com/daniel-farina/glowline/releases): open the disk image and drag Glowline to Applications. It needs macOS 14 or later and runs on Apple silicon and Intel.
+
+Then choose "Install Command Line Tool..." in Glowline's menu to put the `glowline` command on your `PATH`, and run `glowline demo`. "Open at login" is in Settings, Appearance.
+
+The download does everything except iPhone health. There is no iPhone app in the App Store yet: the companion is installed in developer mode, built from source with your own Apple developer account, and the Mac app then has to be signed by the same team. See [iPhone companion](#iphone-companion).
+
+## Quick start from source
 
 You need macOS 14 or later and Xcode's command line tools (`xcode-select --install`).
 
@@ -37,7 +45,7 @@ ln -sf "$PWD/dist/Glowline.app/Contents/Resources/bin/glowline" ~/.local/bin/glo
 glowline demo
 ```
 
-The app puts an icon in the menu bar with Pause, Reduced motion, Follow system Reduce Motion, Sitting reminder, Health from iPhone, Strip thickness, Settings, Run demo and Quit. It does not start at login yet; open it yourself.
+The app puts an icon in the menu bar with Pause, Reduced motion, Follow system Reduce Motion, Sitting reminder, Health from iPhone, Strip thickness, Settings, Run demo, Install Command Line Tool and Quit. To start it at login, switch on "Open at login" in Settings, Appearance.
 
 ## Command line
 
@@ -200,11 +208,11 @@ Without extra permission the width of the front app's menus is estimated, which 
 
 Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads the figures you choose to share and saves them to your own private iCloud database, and the Mac app shows each as a pill. It also adds a "Send to Glowline" action to Shortcuts, so an automation on the phone (arriving home, battery low, a timer ending) can put a pill on the Mac.
 
-The companion is not distributed. You build it and install it on your own iPhone with your own Apple developer team:
+The companion is not in the App Store and there is no prebuilt copy. You install it in developer mode: you build it and put it on your own iPhone with your own Apple developer team. The downloadable Mac app cannot read iPhone health, because iCloud only lets apps signed by the same team share a database, so you also build the Mac app yourself:
 
 1. Copy `companion/Local.xcconfig.example` to `companion/Local.xcconfig` and set your team id and an identifier prefix you own. The file is ignored by git.
 2. Turn on Developer Mode on the iPhone, connect it, sign in to your Apple account in Xcode, install XcodeGen (`brew install xcodegen`), and run `companion/scripts/install-device.sh`.
-3. Build the Mac app with `scripts/bundle-signed.sh`, which signs it with the same team and iCloud container. The plain `scripts/bundle.sh` build cannot reach iCloud and reports "Needs a signed build".
+3. Build the Mac app with `scripts/bundle-signed.sh`, which signs it with the same team and iCloud container. The plain `scripts/bundle.sh` build cannot reach iCloud and says that iPhone health needs a copy you sign yourself.
 4. Open Glowline on the phone and allow Health, then switch on "Health from iPhone" in the Mac app's menu.
 
 Things to know before you start:
@@ -241,7 +249,7 @@ The full guide is in [companion/README.md](companion/README.md) and [docs/health
 - **Effects look tame.** macOS Reduce Motion is on and "Follow system Reduce Motion" is ticked. Untick it in the menu.
 - **Pills overlap an app's menus.** Turn on "Improve placement (needs Accessibility)" in Settings, Layout.
 - **macOS asks for calendar access again after a rebuild.** That happens with ad hoc signed builds.
-- **Health says "Needs a signed build", "waiting" or "error".** `glowline status` reports the state under `health`; the table in [docs/health.md](docs/health.md) explains each one.
+- **Health says it needs a copy you sign yourself, "waiting" or "error".** `glowline status` reports the state under `health`; the table in [docs/health.md](docs/health.md) explains each one.
 
 ## Building and testing
 
