@@ -64,12 +64,68 @@ final class HealthBridge: @unchecked Sendable {
     private let phone: ([Command]) -> Void
     private let moved: () -> Void
     private let changed: () -> Void
+    private let defaults: UserDefaults
+    private var water: WaterLog?
+    private var today: HealthSnapshot?
+    private(set) var entries: [IntakeEntry] = []
+    private(set) var phoneLogsWater: Bool?
+    private(set) var waterTotal: WaterTotal?
 
-    init(readings: @escaping ([Reading]?) -> Void, phone: @escaping ([Command]) -> Void, moved: @escaping () -> Void, changed: @escaping () -> Void) {
+    static let unsentKey = "waterUnsent"
+
+    init(defaults: UserDefaults, readings: @escaping ([Reading]?) -> Void, phone: @escaping ([Command]) -> Void, moved: @escaping () -> Void,
+         changed: @escaping () -> Void) {
+        self.defaults = defaults
         self.readings = readings
         self.phone = phone
         self.moved = moved
         self.changed = changed
+    }
+
+    static var intakeFile: String? {
+        guard let p = ProcessInfo.processInfo.environment["GLOWLINE_INTAKE_FILE"], !p.isEmpty else { return nil }
+        return p
+    }
+
+    var canLogWater: Bool { water != nil && (HealthBridge.container != nil || HealthBridge.intakeFile != nil) }
+
+    func logWater(_ milliliters: Double) -> String? {
+        guard on, let water else { return "Health from iPhone is off, so there is nowhere to send water. Turn it on first." }
+        guard canLogWater else { return "Logging water needs the signed build, which can reach iCloud. See docs/health.md." }
+        Task { await water.log(milliliters: milliliters) }
+        return nil
+    }
+
+    func undoWater(_ done: @escaping (WaterUndo) -> Void) {
+        guard let water else { return done(.nothing) }
+        Task {
+            let result = await water.undoLast()
+            DispatchQueue.main.async { done(result) }
+        }
+    }
+
+    private func waterChanged(_ list: [IntakeEntry], run mine: Int) {
+        guard run == mine else { return }
+        entries = list
+        compose()
+    }
+
+    private func compose() {
+        let now = Date()
+        var list = today.map { HealthPills.from($0) }
+        let shared = today.map { $0.shares(.water) && $0.waterMilliliters != nil } ?? false
+        let start = today?.date ?? Calendar.current.startOfDay(for: now)
+        let total = WaterMath.total(health: shared ? today?.waterMilliliters : nil, snapshotAt: today?.updatedAt, dayStart: start, entries: entries, now: now)
+        let logged = total.waiting > 0 || total.stale || total.milliliters > total.confirmed
+        waterTotal = shared || logged ? total : nil
+        if shared || logged {
+            let reading = HealthPills.water(total)
+            var out = (list ?? []).filter { $0.id != reading.id }
+            let at = (list ?? []).firstIndex { $0.id == reading.id } ?? out.count
+            out.insert(reading, at: min(at, out.count))
+            list = out
+        }
+        readings(list)
     }
 
     static var messageFile: String? {
@@ -124,6 +180,11 @@ final class HealthBridge: @unchecked Sendable {
         if let old = source { Task { await old.stop() } }
         source = nil
         cloud = nil
+        water = nil
+        today = nil
+        entries = []
+        phoneLogsWater = nil
+        waterTotal = nil
         outcome = .pending
         account = .unknown
         problem = nil
@@ -131,20 +192,35 @@ final class HealthBridge: @unchecked Sendable {
         guard enable else { return changed() }
         let inner: SnapshotStore
         var messages: MessageStore?
+        var intake: IntakeStore?
         if let path = HealthBridge.file {
             inner = FileSnapshotStore(path: path)
             messages = HealthBridge.messageFile.map { FileMessageStore(path: $0) }
+            intake = HealthBridge.intakeFile.map { FileIntakeStore(path: $0) }
             account = .available
         } else if let id = HealthBridge.container {
             let c = CloudSnapshotStore(containerID: id)
             cloud = c
             inner = c
             messages = CloudMessageStore(containerID: id)
+            intake = CloudIntakeStore(containerID: id)
         } else {
             return changed()
         }
+        nonisolated(unsafe) let defaults = self.defaults
+        let kept = IntakeQueue.decode(defaults.stringArray(forKey: HealthBridge.unsentKey) ?? [])
+        let log = WaterLog(store: intake, unsent: kept, persist: { list in
+            defaults.set(IntakeQueue.encode(list), forKey: HealthBridge.unsentKey)
+        })
+        water = log
+        Task { [weak self] in
+            await log.onChange { list in
+                DispatchQueue.main.async { self?.waterChanged(list, run: mine) }
+            }
+        }
         let watched = WatchedStore(inner: inner) { [weak self] result in
             DispatchQueue.main.async { self?.seen(result, run: mine) }
+            Task { await log.refresh() }
         }
         let phone = self.phone
         let sink = MainSink { [weak self] lines in
@@ -190,12 +266,15 @@ final class HealthBridge: @unchecked Sendable {
         case .success(.none):
             outcome = .missing
             problem = nil
-            readings(nil)
+            today = nil
+            compose()
         case .success(.some(let s)):
-            let today = s.isForDay(Date())
-            outcome = today ? .today : .old
+            let fresh = s.isForDay(Date())
+            outcome = fresh ? .today : .old
             problem = nil
-            readings(today ? HealthPills.from(s) : nil)
+            today = fresh ? s : nil
+            phoneLogsWater = s.logsWater
+            compose()
         case .failure(let error):
             let e = error as NSError
             outcome = .failed
@@ -213,6 +292,14 @@ final class HealthBridge: @unchecked Sendable {
 
 enum HealthPills {
     static let ids = HealthMetric.allCases.map(\.rawValue)
+
+    static func water(_ total: WaterTotal, locale: Locale = .current) -> Reading {
+        let shown = WaterMath.text(milliliters: total.milliliters, locale: locale)
+        let mark = total.stale ? "\u{26A0}\u{FE0F}" : (total.waiting > 0 ? "\u{23F3}" : "")
+        let label = total.stale ? shown.label + ", PHONE HAS NOT SYNCED" : shown.label
+        return Reading(id: HealthMetric.water.rawValue, label: label, value: total.milliliters.rounded(), text: shown.text, unit: "ml",
+                       icon: HealthMetric.water.icon + mark)
+    }
 
     static func from(_ s: HealthSnapshot, locale: Locale = .current) -> [Reading] {
         HealthReadings.all(for: s, locale: locale).map { r in
@@ -257,5 +344,37 @@ struct FileMessageStore: MessageStore {
         let before = all()
         let after = before.filter { !ids.contains($0.id) }
         if after != before { try write(after) }
+    }
+}
+
+struct FileIntakeStore: IntakeStore {
+    let path: String
+
+    private func all() -> [IntakeEntry] {
+        guard let data = FileManager.default.contents(atPath: path),
+              let items = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return IntakeQueue.decode(items)
+    }
+
+    private func write(_ entries: [IntakeEntry]) throws {
+        try JSONEncoder().encode(IntakeQueue.encode(entries)).write(to: URL(fileURLWithPath: path), options: [.atomic])
+    }
+
+    func entries() async throws -> [IntakeEntry] {
+        all()
+    }
+
+    func add(_ entry: IntakeEntry) async throws {
+        try write(IntakeQueue.appending(entry, to: all(), now: Date()))
+    }
+
+    func undo(_ id: String) async throws -> Bool {
+        guard let after = IntakeQueue.removing(id, from: all(), now: Date()) else { return false }
+        try write(after)
+        return true
+    }
+
+    func markDone(_ ids: Set<String>) async throws {
+        try write(IntakeQueue.marking(ids, in: all(), now: Date()))
     }
 }

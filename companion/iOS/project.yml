@@ -25,6 +25,9 @@ targets:
         CFBundleVersion: "1"
         GlowlineCloudContainer: $(GLOWLINE_CLOUD_CONTAINER)
         NSHealthShareUsageDescription: Glowline reads the kinds of data you choose to share, such as today's steps, active energy, distance, stand hours, exercise, sleep, heart rate, workouts, mindful minutes, water and flights climbed, so your Mac can show them on its menu bar strip.
+        NSHealthUpdateUsageDescription: Glowline writes water to Health when you log a drink in this app, with its Shortcuts action, or from the bar on your Mac. It writes nothing else.
+        UIBackgroundModes:
+          - remote-notification
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -40,6 +43,7 @@ targets:
           - $(GLOWLINE_CLOUD_CONTAINER)
         com.apple.developer.icloud-services:
           - CloudKit
+        aps-environment: development
     settings:
       base:
         SWIFT_VERSION: "5.0"

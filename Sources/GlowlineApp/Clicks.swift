@@ -1,5 +1,6 @@
 import AppKit
 import GlowlineCore
+import GlowlineHealthKit
 
 final class HitView: NSView {
     var pill: Pill
@@ -218,6 +219,8 @@ extension Controller {
         if openLink(p.open) { return }
         if chartOnClick(p) { return showChart(p) }
         switch p.source {
+        case HealthStatus.source where p.id == WaterAmount.metric:
+            clickWater(waterGlass)
         case CalendarPill.source:
             if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
                 NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
@@ -229,6 +232,14 @@ extension Controller {
         default:
             showSettings(tab: "pills:" + p.key)
         }
+    }
+
+    func waterChoices() -> [Double] {
+        let us = Locale.current.measurementSystem == .us
+        let fixed = us ? [8 * WaterAmount.ounce, 16 * WaterAmount.ounce] : [250.0, 500.0]
+        var out: [Double] = []
+        for ml in [waterGlass] + fixed where !out.contains(where: { abs($0 - ml) < 1 }) { out.append(ml) }
+        return out.sorted()
     }
 
     func hidePill(_ p: Pill) { setPill(source: p.source, id: p.id, enabled: false) }
@@ -277,6 +288,19 @@ extension Controller {
             for a in extra { add(a.title, to: menu) { [weak self] in _ = self?.openLink(a.open) } }
             if Actions.url(p.open) != nil { add("Open", to: menu) { [weak self] in _ = self?.openLink(p.open) } }
             if !extra.isEmpty || Actions.url(p.open) != nil { menu.addItem(.separator()) }
+            if p.source == HealthStatus.source && p.id == WaterAmount.metric {
+                for ml in waterChoices() {
+                    add("+" + WaterMath.amount(milliliters: ml), to: menu) { [weak self] in self?.clickWater(ml) }
+                }
+                add("Undo Last", to: menu) { [weak self] in
+                    guard let self else { return }
+                    let reply = self.undoWater()
+                    if reply["ok"] as? Bool != true {
+                        self.say((reply["error"] as? String ?? "").contains("already") ? "WATER ALREADY IN HEALTH, UNDO THERE" : "NO WATER ENTRY TO UNDO")
+                    }
+                }
+                menu.addItem(.separator())
+            }
             if canChart(p) {
                 add("Show Chart", to: menu) { [weak self] in self?.showChart(p) }
                 menu.addItem(.separator())

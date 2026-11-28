@@ -412,6 +412,9 @@ extension RuleSet {
              setMark: "\u{26A0}\u{FE0F}"),
         Rule(id: "example.sitting-long", name: "Example: sitting for 90 minutes", source: "sitting", metric: "sitting", atLeast: 90, action: .escalate,
              setKind: .blocked, effect: .needs, seconds: 10),
+        Rule(id: "example.water-goal", name: "Example: water goal reached", metric: "water", goalPercent: 100, action: .restyle, setKind: .done, setMark: "\u{2713}"),
+        Rule(id: "example.water-low", name: "Example: under half the water goal by mid afternoon", metric: "water", below: 1000, after: "15:00",
+             action: .restyle, setKind: .needs, setMark: "\u{26A0}\u{FE0F}"),
     ]
 
     public mutating func seed() -> Bool {
@@ -424,6 +427,11 @@ extension RuleSet {
         if !seeded.contains("goals") {
             for (k, v) in RuleSet.exampleGoals where goals[k] == nil { goals[k] = v }
             seeded.append("goals")
+            changed = true
+        }
+        if !seeded.contains("goals.water") {
+            if goals[WaterAmount.metric] == nil { goals[WaterAmount.metric] = WaterAmount.defaultGoal }
+            seeded.append("goals.water")
             changed = true
         }
         return changed

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Water can be logged from the bar: `glowline water 250`, a click on the water pill, or its right click menu. The bar shows it at once, and the iPhone app writes it to Apple Health when it next wakes. The iPhone app also logs water directly and adds a Log Water action to Shortcuts.
+- A daily water goal (2000 ml) with two example rules.
+- A change made to the rules file from the command line is no longer lost when the app saves its own change a moment later.
+
 ## 0.1.0
 
 The first version.

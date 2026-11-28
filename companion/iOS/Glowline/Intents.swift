@@ -75,6 +75,33 @@ struct SyncGlowlineIntent: AppIntent {
     }
 }
 
+enum WaterFailure: Error, CustomLocalizedStringResourceConvertible {
+    case notSaved
+
+    var localizedStringResource: LocalizedStringResource {
+        "Water could not be saved to Health. Open Glowline once and allow it to write water."
+    }
+}
+
+struct LogWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Water"
+    static let description = IntentDescription("Saves a drink of water to Health and updates the Glowline bar on your Mac.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Milliliters", default: 250, inclusiveRange: (1, 5000))
+    var milliliters: Int
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$milliliters) ml of water")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard await AppModel.shared.log(milliliters: Double(milliliters)) else { throw WaterFailure.notSaved }
+        return .result()
+    }
+}
+
 struct GlowlineShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -82,6 +109,12 @@ struct GlowlineShortcuts: AppShortcutsProvider {
             phrases: ["Send to \(.applicationName)"],
             shortTitle: "Send to Glowline",
             systemImageName: "paperplane"
+        )
+        AppShortcut(
+            intent: LogWaterIntent(),
+            phrases: ["Log water with \(.applicationName)"],
+            shortTitle: "Log Water",
+            systemImageName: "drop"
         )
         AppShortcut(
             intent: SyncGlowlineIntent(),

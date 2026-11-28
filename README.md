@@ -60,6 +60,7 @@ glowline demo
 - Kinds: `info`, `working`, `needs`, `blocked`, `critical`, `done`, `magenta`, `violet`. Zones: `left`, `center`, `right`.
 - `--ttl SECONDS` removes a pill or an effect by itself; `0` means until removed. `--open URL` stores a link with a pill.
 - `glowline notify` posts one pill from the source `notify` that leaves after 10 seconds.
+- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `"1 glass"`, `undo`). It shows on the bar at once and the iPhone app writes it to Apple Health; see [docs/health.md](docs/health.md).
 - `glowline send '<json>'` sends one raw protocol line and prints the status.
 - `glowline --help` lists everything.
 
@@ -201,6 +202,7 @@ Things to know before you start:
 
 - **The figures are about an hour behind.** iOS wakes the phone app roughly hourly in the background. Opening it syncs at once.
 - **The first signed build can take about ten minutes to work.** iCloud may answer "Invalid bundle ID for container" until Apple's servers have caught up. Leave health on; it recovers by itself.
+- **Water can be logged from the bar.** `glowline water 250`, or a click on the water pill. The Mac shows it at once and the iPhone writes it to Health when it next wakes, usually within a minute, at worst at its next hourly wake or when you open the app. Switch on "Log water from the Mac" in the iPhone app first.
 - **Privacy.** The figures live in the private iCloud database of your own Apple account and nowhere else. There is no other server and no analytics, and `glowline status` shows health pills with their text hidden.
 
 The full guide is in [companion/README.md](companion/README.md) and [docs/health.md](docs/health.md).

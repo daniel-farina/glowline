@@ -114,6 +114,7 @@ extension Controller {
 
     func chartOnClick(_ p: Pill) -> Bool {
         if p.source == "focus" && p.id == "focus" { return false }
+        if p.source == HealthStatus.source && p.id == WaterAmount.metric { return false }
         return canChart(p) && HistoryKeeper.shared.chartOn(p)
     }
 

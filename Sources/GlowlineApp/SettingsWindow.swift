@@ -379,6 +379,8 @@ struct PillsTab: View {
                 TextField("8000", text: model.goal("steps")).frame(width: 80)
                 Text("Stand hours").foregroundStyle(.secondary)
                 TextField("12", text: model.goal("stand")).frame(width: 60)
+                Text("Water (ml)").foregroundStyle(.secondary)
+                TextField("2000", text: model.goal("water")).frame(width: 70)
                 Spacer()
             }
             HistoryControls()
