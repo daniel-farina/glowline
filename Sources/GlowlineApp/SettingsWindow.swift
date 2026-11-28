@@ -36,6 +36,39 @@ final class SettingsModel: ObservableObject {
     @Published var pills: [PillRow] = []
     @Published var readingOn: [String: Bool] = [:]
     @Published var readingTitles: [String: String] = [:]
+    @Published var clockZones = ""
+    @Published var clockTwelveHour = false
+    @Published var weatherCity = ""
+    @Published var weatherFahrenheit = false
+    @Published var optionsNote = ""
+
+    func loadOptions(_ d: UserDefaults) {
+        let zones = (d.stringArray(forKey: ClockSource.zonesKey) ?? []).joined(separator: ", ")
+        if clockZones != zones { clockZones = zones }
+        let twelve = d.bool(forKey: ClockSource.twelveHourKey)
+        if clockTwelveHour != twelve { clockTwelveHour = twelve }
+        let city = d.string(forKey: WeatherSource.cityKey) ?? ""
+        if weatherCity != city { weatherCity = city }
+        let f = d.bool(forKey: WeatherSource.fahrenheitKey)
+        if weatherFahrenheit != f { weatherFahrenheit = f }
+    }
+
+    func apply(_ key: Control.Key, _ value: Any?) {
+        var o: [String: Any] = ["op": "config", "key": key.rawValue]
+        o["value"] = value ?? NSNull()
+        do {
+            guard case let .config(k, v)? = try Control.parse(encode(o)) else { return }
+            optionsNote = ""
+            controller?.setConfig(k, v)
+        } catch {
+            optionsNote = "\(error)"
+        }
+    }
+
+    func applyZones(_ text: String) {
+        let list = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        apply(.clockZones, list.isEmpty ? nil : list)
+    }
 
     func load(set: RuleSet, rows: [SourceRow], error: String?, settings: Settings, calendarNote: String, healthNote: String,
               pills: [PillRow], readingOn: [String: Bool], readingTitles: [String: String]) {
@@ -54,6 +87,7 @@ final class SettingsModel: ObservableObject {
         if self.calendarNote != calendarNote { self.calendarNote = calendarNote }
         if healthEnabled != settings.healthEnabled { healthEnabled = settings.healthEnabled }
         if self.healthNote != healthNote { self.healthNote = healthNote }
+        loadOptions(settings.d)
         if let s = selected, !set.rules.contains(where: { $0.id == s }) { selected = nil }
         loading = false
     }
@@ -93,6 +127,7 @@ final class SettingsModel: ObservableObject {
         if row.name == CalendarPill.source { return calendarNote }
         if row.name == HealthStatus.source { return healthNote }
         if row.last.isEmpty, let title = readingTitles[row.name] { return title }
+        if row.last.isEmpty, row.name == Controller.phone { return "Messages sent with the Send to Glowline action in Shortcuts on your iPhone. Needs Health from iPhone on." }
         if row.last.isEmpty { return row.name == "sitting" ? "Reminds you to move after a long stretch at the keyboard" : "Nothing received since Glowline started" }
         guard let at = row.at else { return row.last }
         let f = DateFormatter()
@@ -229,8 +264,39 @@ struct SourcesTab: View {
                 }
                 .padding(.vertical, 3)
             }
+            SourceOptions(model: model)
         }
         .padding(.top, 8)
+    }
+}
+
+struct SourceOptions: View {
+    @ObservedObject var model: SettingsModel
+    @State private var zones = ""
+    @State private var city = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("World clock zones").frame(width: 130, alignment: .leading)
+                TextField("Asia/Tokyo, HQ=America/New_York", text: $zones).onSubmit { model.applyZones(zones) }
+                Button("Apply") { model.applyZones(zones) }
+                Toggle("12 hour", isOn: Binding(get: { model.clockTwelveHour }, set: { model.apply(.clockTwelveHour, $0) }))
+            }
+            HStack(spacing: 8) {
+                Text("Weather place").frame(width: 130, alignment: .leading)
+                TextField("A city name", text: $city).onSubmit { model.apply(.weatherCity, city) }
+                Button("Apply") { model.apply(.weatherCity, city) }
+                Toggle("Fahrenheit", isOn: Binding(get: { model.weatherFahrenheit }, set: { model.apply(.weatherFahrenheit, $0) }))
+            }
+            if !model.optionsNote.isEmpty { Text(model.optionsNote).font(.caption).foregroundStyle(.orange) }
+        }
+        .onAppear {
+            zones = model.clockZones
+            city = model.weatherCity
+        }
+        .onChange(of: model.clockZones) { zones = $0 }
+        .onChange(of: model.weatherCity) { city = $0 }
     }
 }
 
@@ -263,7 +329,7 @@ struct PillsTab: View {
                                 Toggle("", isOn: model.pillOn(row)).labelsHidden().toggleStyle(.switch).controlSize(.small)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.label).fontWeight(.medium)
-                                    Text(row.title + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
+                                    Text(row.title + (model.readingTitles[row.source].map { "  ·  " + ($0.split(separator: ":").first.map(String.init) ?? $0) } ?? "") + (row.live ? "" : "  ·  not on the bar right now")).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Picker("Zone", selection: model.pillZone(row)) {

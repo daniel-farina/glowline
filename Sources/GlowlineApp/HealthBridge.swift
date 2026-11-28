@@ -61,13 +61,29 @@ final class HealthBridge: @unchecked Sendable {
     private(set) var on = false
     private(set) var problem: String?
     private let readings: ([Reading]?) -> Void
+    private let phone: ([Command]) -> Void
     private let moved: () -> Void
     private let changed: () -> Void
 
-    init(readings: @escaping ([Reading]?) -> Void, moved: @escaping () -> Void, changed: @escaping () -> Void) {
+    init(readings: @escaping ([Reading]?) -> Void, phone: @escaping ([Command]) -> Void, moved: @escaping () -> Void, changed: @escaping () -> Void) {
         self.readings = readings
+        self.phone = phone
         self.moved = moved
         self.changed = changed
+    }
+
+    static var messageFile: String? {
+        guard let p = ProcessInfo.processInfo.environment["GLOWLINE_PHONE_FILE"], !p.isEmpty else { return nil }
+        return p
+    }
+
+    static func phoneCommands(_ lines: [String]) -> [Command] {
+        lines.compactMap { try? Command.parse($0) }.filter { c in
+            switch c {
+            case let .pill(source, _, _, _, _, _, _): return source == PhoneInbox.source
+            default: return false
+            }
+        }
     }
 
     static let container: String? = {
@@ -85,7 +101,7 @@ final class HealthBridge: @unchecked Sendable {
 
     static var interval: TimeInterval {
         if let s = ProcessInfo.processInfo.environment["GLOWLINE_HEALTH_POLL"].flatMap(Double.init), s > 0 { return s }
-        return 300
+        return 60
     }
 
     static var entitled: Bool { file != nil || container != nil }
@@ -114,21 +130,29 @@ final class HealthBridge: @unchecked Sendable {
         on = enable
         guard enable else { return changed() }
         let inner: SnapshotStore
+        var messages: MessageStore?
         if let path = HealthBridge.file {
             inner = FileSnapshotStore(path: path)
+            messages = HealthBridge.messageFile.map { FileMessageStore(path: $0) }
             account = .available
         } else if let id = HealthBridge.container {
             let c = CloudSnapshotStore(containerID: id)
             cloud = c
             inner = c
+            messages = CloudMessageStore(containerID: id)
         } else {
             return changed()
         }
         let watched = WatchedStore(inner: inner) { [weak self] result in
             DispatchQueue.main.async { self?.seen(result, run: mine) }
         }
-        let sink = MainSink { _ in }
-        let s = HealthSource(store: watched, sink: sink)
+        let phone = self.phone
+        let sink = MainSink { [weak self] lines in
+            guard let self, self.run == mine else { return }
+            let commands = HealthBridge.phoneCommands(lines)
+            if !commands.isEmpty { phone(commands) }
+        }
+        let s = HealthSource(store: watched, messages: messages, sink: sink)
         source = s
         let moved = self.moved
         let every = HealthBridge.interval
@@ -171,7 +195,7 @@ final class HealthBridge: @unchecked Sendable {
             let today = s.isForDay(Date())
             outcome = today ? .today : .old
             problem = nil
-            readings(today ? HealthReadings.from(s) : nil)
+            readings(today ? HealthPills.from(s) : nil)
         case .failure(let error):
             let e = error as NSError
             outcome = .failed
@@ -187,24 +211,51 @@ final class HealthBridge: @unchecked Sendable {
     }
 }
 
-enum HealthReadings {
-    static let ids = ["steps", "energy", "distance", "stand", "exercise"]
+enum HealthPills {
+    static let ids = HealthMetric.allCases.map(\.rawValue)
 
     static func from(_ s: HealthSnapshot, locale: Locale = .current) -> [Reading] {
-        let unit = DistanceUnit(locale: locale)
-        let far = unit.value(meters: s.distanceMeters)
-        let energy = s.activeEnergyKcal.rounded()
-        var out = [
-            Reading(id: "steps", label: "STEPS", value: Double(s.steps), text: PillFormat.whole(s.steps, locale: locale), unit: "steps"),
-            Reading(id: "energy", label: "KCAL", value: energy, text: PillFormat.whole(Int(energy), locale: locale), unit: "kcal"),
-            Reading(id: "distance", label: unit.label, value: (far * 10).rounded() / 10, text: PillFormat.oneDecimal(far, locale: locale), unit: unit.label.lowercased()),
-        ]
-        if s.standHours > 0 {
-            out.append(Reading(id: "stand", label: "STAND HR", value: Double(s.standHours), text: PillFormat.whole(s.standHours, locale: locale), unit: "h"))
+        HealthReadings.all(for: s, locale: locale).map { r in
+            var value = r.value
+            if let v = value {
+                value = r.id == HealthMetric.distance.rawValue || r.id == HealthMetric.water.rawValue ? (v * 10).rounded() / 10 : v.rounded()
+            }
+            return Reading(id: r.id, label: r.label, value: value, text: r.text, unit: r.unit, icon: r.icon, goal: r.goal)
         }
-        if s.exerciseMinutes > 0 {
-            out.append(Reading(id: "exercise", label: "EX MIN", value: Double(s.exerciseMinutes), text: PillFormat.whole(s.exerciseMinutes, locale: locale), unit: "min"))
-        }
-        return out
+    }
+}
+
+struct FileMessageStore: MessageStore {
+    let path: String
+
+    private func decoder() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+
+    private func all() -> [PhoneMessage] {
+        guard let data = FileManager.default.contents(atPath: path) else { return [] }
+        return (try? decoder().decode([PhoneMessage].self, from: data)) ?? []
+    }
+
+    private func write(_ messages: [PhoneMessage]) throws {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        try e.encode(messages).write(to: URL(fileURLWithPath: path), options: [.atomic])
+    }
+
+    func pending() async throws -> [PhoneMessage] {
+        all()
+    }
+
+    func send(_ message: PhoneMessage) async throws {
+        try write(Inbox.appending(message, to: all(), now: Date()))
+    }
+
+    func remove(_ ids: Set<String>) async throws {
+        let before = all()
+        let after = before.filter { !ids.contains($0.id) }
+        if after != before { try write(after) }
     }
 }

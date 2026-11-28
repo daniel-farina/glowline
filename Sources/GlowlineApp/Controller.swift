@@ -87,6 +87,7 @@ final class Registered {
     let zone: Zone
     let defaultOn: Bool
     var ids: [String] = []
+    var sig: String?
     var timer: Timer?
 
     init(source: ReadingSource, zone: Zone, defaultOn: Bool) {
@@ -99,7 +100,16 @@ final class Registered {
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let own = Engine.reserved
     static let testSource = Engine.reserved + ".test"
-    static let builtIn = ["sitting", CalendarPill.source, HealthStatus.source]
+    static let phone = "phone"
+    static let builtIn = ["sitting", CalendarPill.source, HealthStatus.source, phone]
+    static let zones: [String: Zone] = ["focus": .center]
+    static let expected: [String: [String]] = [
+        "battery": ["battery"],
+        "system": ["cpu", "memory", "pressure", "disk", "thermal"],
+        "network": ["online", "vpn"],
+        "focus": ["focus"],
+        "weather": ["temperature", "condition"],
+    ]
 
     let settings = Settings()
     let store = Store()
@@ -121,6 +131,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var known: [String: KnownPill] = [:]
     var registered: [String: Registered] = [:]
     var registeredOrder: [String] = []
+    var focus: FocusTimerSource?
     var demoRun = 0
     var ticks = 0
     var signals: [DispatchSourceSignal] = []
@@ -166,8 +177,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in self?.sitting() }
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.calendarTick() }
         if settings.calendarEnabled { setCalendar(true) }
+        registerBuiltIn()
         health = HealthBridge(
             readings: { [weak self] rs in self?.healthReadings(rs) },
+            phone: { [weak self] commands in self?.phoneMessages(commands) },
             moved: { [weak self] in self?.healthMoved() },
             changed: { [weak self] in self?.syncModel() })
         applyHealth()
@@ -295,14 +308,96 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         saveRules(set)
     }
 
-    func register(_ source: ReadingSource, zone: Zone = .right, defaultOn: Bool = false) {
+    func registerBuiltIn() {
+        for source in builtInReadingSources(defaults: settings.d) {
+            let id = source.sourceID
+            if let f = source as? FocusTimerSource {
+                focus = f
+                f.onEvent = { [weak self] event in self?.focusEvent(event) }
+            }
+            register(source, zone: Controller.zones[id] ?? .right, defaultOn: source.defaultEnabled, expect: Controller.expected[id] ?? [])
+        }
+    }
+
+    func focusEvent(_ event: FocusTimer.Event) {
+        let text = event == .focusFinished ? "FOCUS DONE" : "BREAK OVER"
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.post(.pill(source: "focus", id: "finished", kind: .done, text: text, zone: Controller.zones["focus"] ?? .center, ttl: 20, open: nil))
+            self.post(.strip(source: "focus", effect: .done, ttl: 6))
+            self.render()
+        }
+    }
+
+    func control(_ c: Control) -> String? {
+        switch c {
+        case let .focus(action):
+            guard let focus else { return encode(["ok": false, "error": "the focus timer is not available"]) }
+            if !readingOn("focus") { setReading("focus", true) }
+            switch action {
+            case let .start(minutes): focus.start(minutes: minutes)
+            case let .rest(minutes): focus.rest(minutes: minutes)
+            case .pause: focus.pause()
+            case .resume: focus.resume()
+            case .cancel: focus.cancel()
+            }
+            store.apply(.unpill(source: "focus", id: "finished"), now: Date())
+            poll("focus")
+        case let .source(id, on):
+            switch id {
+            case "sitting": setSitting(on)
+            case CalendarPill.source: setCalendar(on)
+            case HealthStatus.source: setHealth(on)
+            default:
+                if registered[id] != nil {
+                    setReading(id, on)
+                } else {
+                    var set = engine.set
+                    var p = set.sources[id] ?? SourcePrefs()
+                    p.enabled = on
+                    set.sources[id] = p.isDefault ? nil : p
+                    saveRules(set)
+                }
+            }
+        case let .config(key, value):
+            setConfig(key, value)
+        }
+        return nil
+    }
+
+    func setConfig(_ key: String, _ value: ConfigValue) {
+        switch value {
+        case let .text(s): settings.d.set(s, forKey: key)
+        case let .flag(b): settings.d.set(b, forKey: key)
+        case let .number(n): settings.d.set(n, forKey: key)
+        case let .list(l): settings.d.set(l, forKey: key)
+        case .none: settings.d.removeObject(forKey: key)
+        }
+        if key == WeatherSource.cityKey, value != .none {
+            settings.d.removeObject(forKey: WeatherSource.latitudeKey)
+            settings.d.removeObject(forKey: WeatherSource.longitudeKey)
+        }
+        for id in [ClockReading.source, WeatherReading.source] {
+            registered[id]?.sig = nil
+            poll(id)
+            settle(id)
+        }
+        syncModel()
+    }
+
+    func register(_ source: ReadingSource, zone: Zone = .right, defaultOn: Bool = false, expect: [String] = []) {
         let id = source.sourceID
         registered[id]?.timer?.invalidate()
         if registered[id] == nil { registeredOrder.append(id) }
         let entry = Registered(source: source, zone: zone, defaultOn: defaultOn)
+        entry.ids = expect
+        for e in expect where known[Pill.key(id, e)] == nil {
+            known[Pill.key(id, e)] = KnownPill(source: id, id: e, label: e, zone: zone, measured: true)
+        }
         registered[id] = entry
         entry.timer = Timer.scheduledTimer(withTimeInterval: max(1, source.interval), repeats: true) { [weak self] _ in self?.poll(id) }
         poll(id)
+        settle(id)
         syncModel()
     }
 
@@ -314,13 +409,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setReading(_ id: String, _ on: Bool) {
         settings.setReadingOn(id, on)
         poll(id)
+        if on { settle(id) }
         syncModel()
+    }
+
+    func settle(_ id: String) {
+        guard id == WeatherReading.source else { return }
+        for delay in [3.0, 8.0, 20.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.poll(id) }
+        }
     }
 
     func poll(_ id: String) {
         guard let entry = registered[id] else { return }
         let now = Date()
         guard readingOn(id), engine.wanted(source: id, ids: entry.ids) else {
+            entry.sig = nil
             if store.snapshot().pills.contains(where: { $0.source == id }) {
                 store.apply(.clear(source: id), now: now)
                 render()
@@ -328,8 +432,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let readings = entry.source.read()
+        let sig = readings.map { "\($0.id)=\($0.text)|\($0.label)|\($0.icon)" }.joined(separator: "\n") + "#" + (rulesStamp ?? "")
+        if sig == entry.sig { return }
+        entry.sig = sig
         let ids = readings.map(\.id)
-        for old in entry.ids where !ids.contains(old) { store.apply(.unpill(source: id, id: old), now: now) }
+        for p in store.snapshot().pills where p.source == id && p.expires == nil && !ids.contains(p.id) { store.apply(.unpill(source: id, id: p.id), now: now) }
         entry.ids = Array(Set(entry.ids + ids)).sorted()
         for r in readings { post(.data(r.pill(source: id, zone: entry.zone))) }
         render()
@@ -337,6 +444,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func handle(_ line: String) -> String? {
         do {
+            if let c = try Control.parse(line) { return control(c) }
             let c = try Command.parse(line)
             if c == .status { return encode(status()) }
             post(c)
@@ -382,6 +490,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         o["known"] = known
         o["goals"] = engine.set.goals
+        if let focus {
+            let t = focus.timer
+            var f: [String: Any] = ["phase": t.phase.rawValue, "paused": t.paused, "completed": t.completed]
+            if t.running { f["secondsLeft"] = Int(t.remaining(now: Date()).rounded(.up)) }
+            o["focus"] = f
+        }
+        o["clockZones"] = settings.d.stringArray(forKey: ClockSource.zonesKey) ?? []
+        o["weatherPlaceSet"] = (registered[WeatherReading.source]?.source as? WeatherSource)?.config.configured ?? false
         let hidden = [CalendarPill.source, HealthStatus.source]
         o["shown"] = engine.present(store.snapshot().pills, now: Date()).map { p -> [String: Any] in
             var one: [String: Any] = ["source": p.source, "id": p.id, "kind": p.kind.rawValue, "zone": p.zone.rawValue,
@@ -478,13 +594,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var on: [String: Bool] = [:]
         for id in registeredOrder { on[id] = readingOn(id) }
         var titles: [String: String] = [:]
-        for (id, entry) in registered { titles[id] = entry.source.title }
+        for (id, entry) in registered {
+            let summary = (entry.source as? BuiltInReadingSource)?.summary
+            titles[id] = summary.map { entry.source.title + ": " + $0 } ?? entry.source.title
+        }
         model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: healthNote(),
                    pills: pillRows(), readingOn: on, readingTitles: titles)
     }
 
     func healthNote() -> String {
-        if settings.healthEnabled && !healthWanted { return "On, but every health pill is switched off in Pills, so nothing is fetched." }
+        if settings.healthEnabled && !healthWanted { return "On, but every health pill and phone messages are switched off, so nothing is fetched." }
         return health?.note ?? HealthStatus.off.text
     }
 
@@ -584,8 +703,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
+    var healthPillsWanted: Bool {
+        engine.wanted(source: HealthStatus.source, ids: HealthPills.ids)
+    }
+
     var healthWanted: Bool {
-        settings.healthEnabled && engine.wanted(source: HealthStatus.source, ids: HealthReadings.ids)
+        settings.healthEnabled && (healthPillsWanted || engine.enabled(Controller.phone))
+    }
+
+    func phoneMessages(_ commands: [Command]) {
+        guard settings.healthEnabled else { return }
+        commands.forEach { post($0) }
+        render()
     }
 
     func setHealth(_ on: Bool) {
@@ -605,9 +734,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func healthReadings(_ readings: [Reading]?) {
         let source = HealthStatus.source
-        guard healthWanted else { return }
+        guard settings.healthEnabled else { return }
         let now = Date()
-        guard let readings else {
+        guard healthPillsWanted, let readings else {
             if healthSig != "" {
                 healthSig = ""
                 store.apply(.clear(source: source), now: now)
