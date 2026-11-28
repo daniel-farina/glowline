@@ -17,7 +17,7 @@ glowline: drive the Glowline strip and pills
       a short message that leaves by itself after 10 seconds; the default source is "notify"
   glowline sources
   glowline sources enable NAME | disable NAME
-      built in: sitting, calendar, health, phone, battery, system, network, focus, clock, weather
+      built in: sitting, calendar, health, phone, battery, system, network, focus, clock, weather, plugins
   glowline focus start [MINUTES] | break [MINUTES] | pause | resume | cancel
       a focus countdown in the center of the bar; 25 minutes of focus and 5 of break unless given
   glowline clock list | add ZONE | rm ZONE | clear | --twelve-hour on|off
@@ -45,6 +45,12 @@ glowline: drive the Glowline strip and pills
       the history kept on this Mac for charts; values are never printed
   glowline styles
       lists the strip and pill styles you can choose in Settings, Animations
+  glowline theme list | apply ID
+      lists or applies a curated strip and pill theme preset
+  glowline profile export FILE [--name NAME] | import FILE
+      exports or imports rules, animations and layout as a shareable JSON profile
+  glowline doctor
+      checks daemon connectivity, config files, plugins and health bridge status
   glowline status
   glowline demo
   glowline send '<json>'
@@ -331,6 +337,116 @@ case "weather":
     if flags["city"] != nil || flags["lat"] != nil { send(Control.source(id: "weather", on: true).line) }
 case "styles":
     print(stylesText())
+case "theme":
+    guard words.count >= 2 else { fail(usage) }
+    switch words[1] {
+    case "list":
+        guard words.count == 2 else { fail(usage) }
+        for theme in Themes.all {
+            print("\(theme.id.padding(toLength: 14, withPad: " ", startingAt: 0))  \(theme.name.padding(toLength: 14, withPad: " ", startingAt: 0))  \(theme.summary)")
+        }
+    case "apply":
+        guard words.count == 3 else { fail(usage) }
+        guard let theme = Themes.find(words[2]) else {
+            let valid = Themes.all.map(\.id).joined(separator: ", ")
+            fail("unknown theme \"\(words[2])\", expected one of: \(valid)")
+        }
+        guard theme.looks.save() else { fail("cannot write \(Looks.path)") }
+        print("Applied theme \(theme.name) (\(theme.id)) to \(Looks.path)")
+    default:
+        fail(usage)
+    }
+case "profile":
+    guard words.count == 3 else { fail(usage) }
+    let targetPath = words[2]
+    switch words[1] {
+    case "export":
+        let name = flags["name"] ?? "Glowline Profile"
+        let profile = GlowlineProfile.capture(name: name)
+        let url = URL(fileURLWithPath: targetPath)
+        do {
+            let dir = url.deletingLastPathComponent().path
+            if !dir.isEmpty {
+                try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            }
+            try profile.json().write(to: url, options: [.atomic])
+            print("Exported profile \"\(profile.name)\" to \(targetPath)")
+        } catch {
+            fail("cannot write \(targetPath): \(error.localizedDescription)")
+        }
+    case "import":
+        guard let data = FileManager.default.contents(atPath: targetPath) else {
+            fail("cannot read \(targetPath)")
+        }
+        do {
+            let profile = try GlowlineProfile.parse(data)
+            try profile.apply()
+            print("Imported profile \"\(profile.name)\" (\(profile.rules.rules.count) rules)")
+        } catch {
+            fail("\(error)")
+        }
+    default:
+        fail(usage)
+    }
+case "doctor":
+    guard words.count == 1 else { fail(usage) }
+    let fm = FileManager.default
+    let statusReply = UnixSocket.request(Paths.socket, [Command.status.line])
+        .flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    let running = statusReply?["ok"] as? Bool == true
+    print("daemon:          \(running ? "running" : "not running") (\(Paths.socket))")
+    if let daemonVersion = statusReply?["version"] as? String {
+        print("version:         cli \(version), daemon \(daemonVersion)")
+    } else {
+        print("version:         cli \(version)")
+    }
+    if let rulesData = fm.contents(atPath: Paths.rules) {
+        do {
+            let set = try RuleSet.parse(rulesData)
+            print("rules.json:      ok (\(set.rules.count) rules, \(set.sources.count) source overrides)")
+        } catch {
+            print("rules.json:      invalid (\(error))")
+        }
+    } else {
+        print("rules.json:      not created yet (using defaults)")
+    }
+    if let animData = fm.contents(atPath: Looks.path) {
+        let parsed = Looks.parse(animData)
+        if parsed.problems.isEmpty {
+            let themeNote = Themes.matching(parsed.looks).map { ", theme \($0.id)" } ?? ""
+            print("animations.json: ok\(themeNote)")
+        } else {
+            print("animations.json: \(parsed.problems.count) problem(s): \(parsed.problems.joined(separator: "; "))")
+        }
+    } else {
+        print("animations.json: not created yet (using standard theme)")
+    }
+    if let layoutData = fm.contents(atPath: Paths.layout) {
+        if let decoded = try? JSONDecoder().decode(LayoutSettings.self, from: layoutData) {
+            print("layout.json:     ok (displays: \(decoded.displays.rawValue), compact: \(decoded.compact.rawValue))")
+        } else {
+            print("layout.json:     invalid JSON")
+        }
+    } else {
+        print("layout.json:     not created yet (using defaults)")
+    }
+    var isDir: ObjCBool = false
+    let pluginsDirExists = fm.fileExists(atPath: Paths.plugins, isDirectory: &isDir) && isDir.boolValue
+    let discoveredPlugins = PluginSpec.discover(in: Paths.plugins)
+    let pluginsState: String
+    if let p = statusReply?["plugins"] as? [String: Any], let on = p["enabled"] as? Bool {
+        pluginsState = on ? "enabled" : "disabled"
+    } else {
+        pluginsState = "daemon stopped"
+    }
+    print("plugins:         \(pluginsDirExists ? "\(discoveredPlugins.count) executable" : "folder missing") (\(pluginsState), \(Paths.plugins))")
+    if let h = statusReply?["health"] as? [String: Any] {
+        let state = h["state"] as? String ?? "unknown"
+        let detail = h["detail"] as? String ?? ""
+        print("health bridge:   \(state)\(detail.isEmpty ? "" : " - \(detail)")")
+    } else {
+        print("health bridge:   unavailable (daemon not running)")
+    }
 case "icons":
     if let pick = flags["set"] {
         let line = Control.config(key: Control.Key.iconSet.rawValue, value: .text(pick)).line

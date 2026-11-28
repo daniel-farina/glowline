@@ -38,6 +38,10 @@ public enum Slot: String, CaseIterable, Sendable {
     case leading, middle, trailing
 }
 
+public enum DisplayTarget: String, Codable, CaseIterable, Sendable {
+    case all, primary, active
+}
+
 public struct LayoutSettings: Codable, Equatable, Sendable {
     public var compact: CompactMode
     public var hiddenBar: HiddenBarMode
@@ -49,10 +53,11 @@ public struct LayoutSettings: Codable, Equatable, Sendable {
     public var left: Placing
     public var center: Placing
     public var right: Placing
+    public var displays: DisplayTarget
 
     public init(compact: CompactMode = .auto, hiddenBar: HiddenBarMode = .urgent, dropBelow: Bool = false, useAccessibility: Bool = false,
                 margin: Double = 10, gap: Double = 10, compactBelowWidth: Double = 1500,
-                left: Placing = .auto, center: Placing = .auto, right: Placing = .auto) {
+                left: Placing = .auto, center: Placing = .auto, right: Placing = .auto, displays: DisplayTarget = .all) {
         self.compact = compact
         self.hiddenBar = hiddenBar
         self.dropBelow = dropBelow
@@ -63,6 +68,7 @@ public struct LayoutSettings: Codable, Equatable, Sendable {
         self.left = left
         self.center = center
         self.right = right
+        self.displays = displays
     }
 
     public init(from decoder: Decoder) throws {
@@ -78,6 +84,7 @@ public struct LayoutSettings: Codable, Equatable, Sendable {
         left = (try? c.decode(Placing.self, forKey: .left)) ?? d.left
         center = (try? c.decode(Placing.self, forKey: .center)) ?? d.center
         right = (try? c.decode(Placing.self, forKey: .right)) ?? d.right
+        displays = (try? c.decode(DisplayTarget.self, forKey: .displays)) ?? d.displays
     }
 
     public func placing(_ zone: Zone) -> Placing {

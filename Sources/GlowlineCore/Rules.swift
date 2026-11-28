@@ -425,6 +425,21 @@ extension RuleSet {
              action: .restyle, setKind: .needs, setMark: "exclamationmark.triangle.fill"),
     ]
 
+    public static let templates: [Rule] = [
+        Rule(id: "template.vpn-disconnected", name: "VPN disconnected alert", source: "network", metric: "vpn", state: "OFF",
+             action: .restyle, setKind: .needs, setMark: "exclamationmark.triangle.fill"),
+        Rule(id: "template.network-offline", name: "Network offline alert", source: "network", metric: "online", state: "OFFLINE",
+             action: .escalate, setKind: .blocked, effect: .blocked, seconds: 8),
+        Rule(id: "template.high-cpu", name: "High CPU warning", source: "system", metric: "cpu", above: 85,
+             action: .restyle, setKind: .needs),
+        Rule(id: "template.low-battery", name: "Low battery alert", source: "battery", metric: "battery", below: 20,
+             action: .escalate, setKind: .blocked, effect: .needs, seconds: 10),
+        Rule(id: "template.thermal-throttling", name: "Thermal throttling warning", source: "system", metric: "thermal", state: "SERIOUS",
+             action: .restyle, setKind: .blocked),
+        Rule(id: "template.memory-pressure", name: "Memory pressure warning", source: "system", metric: "pressure", state: "WARNING",
+             action: .restyle, setKind: .needs),
+    ]
+
     public static let emojiMarks: [String: String] = [
         "example.steps-goal": "\u{2713}",
         "example.steps-low": "\u{2639}\u{FE0F}",
