@@ -24,9 +24,10 @@ glowline: drive the Glowline strip and pills
       ZONE is a name like Asia/Tokyo, or LABEL=Asia/Tokyo
   glowline weather --city NAME | --lat N --lon N | --fahrenheit on|off | off
       weather comes from Open-Meteo for the place you give; nothing is fetched until a place is set
-  glowline water AMOUNT | undo | glass ML
-      logs water: 250, 250ml, 0.5l, 8oz, "1 glass". Shown on the bar at once and written to Apple Health by the iPhone app.
+  glowline water AMOUNT | undo | glass ML | presets [set LIST | reset]
+      logs water: 250, 250ml, 0.5l, 1.5l, 8oz, sip, bottle, "1 glass". Shown on the bar at once and written to Apple Health by the iPhone app.
       undo removes the last entry while the iPhone has not written it yet; glass sets the size of a glass (250 ml unless changed)
+      presets lists or updates the quick-log buttons (e.g. 100,250,500,1000,1500 or Sip=100ml,Cup=250ml,Bottle=1.5l)
   glowline pills list
   glowline pills enable SOURCE/ID
   glowline pills disable SOURCE/ID
@@ -247,6 +248,44 @@ case "water":
         let o = ask(Control.water(.undo).line)
         print("Removing the last entry (\(WaterAmount.describe(o["undoing"] as? Double ?? 0))).")
         break
+    }
+    if words[1] == "presets" {
+        if words.count == 2 {
+            let status = ask(Command.status.line)
+            let raw = (status["water"] as? [String: Any])?["presets"] as? [[String: Any]]
+            let presets: [WaterPreset]
+            if let raw, !raw.isEmpty {
+                presets = raw.enumerated().compactMap { i, d in
+                    guard let label = d["label"] as? String, let ml = d["ml"] as? Double else { return nil }
+                    let id = d["id"] as? String ?? "preset-\(i)"
+                    let sym = d["symbol"] as? String ?? WaterPreset.symbol(for: ml)
+                    return WaterPreset(id: id, label: label, milliliters: ml, symbol: sym)
+                }
+            } else {
+                presets = WaterPreset.defaults()
+            }
+            for (i, p) in presets.enumerated() {
+                print("\(i + 1). \(p.label.padding(toLength: 14, withPad: " ", startingAt: 0))  \(WaterAmount.short(p.milliliters))")
+            }
+            break
+        }
+        if words.count == 3, words[2] == "reset" {
+            send(Control.config(key: Control.Key.waterPresets.rawValue, value: .none).line)
+            print("Water presets reset to defaults.")
+            break
+        }
+        if words.count >= 4, words[2] == "set" {
+            let spec = words.dropFirst(3).joined(separator: " ")
+            guard let parsed = WaterPreset.parseList(spec) else {
+                fail("cannot read \"\(spec)\" as water presets. Try 100,250,500,1000,1500 or Sip=100ml,Cup=250ml,Bottle=1.5l")
+            }
+            let line = Control.config(key: Control.Key.waterPresets.rawValue, value: .text(spec)).line
+            do { _ = try Control.parse(line) } catch { fail("\(error)") }
+            send(line)
+            print("Water presets: " + parsed.map { "\($0.label) (\(WaterAmount.short($0.milliliters)))" }.joined(separator: ", ") + ".")
+            break
+        }
+        fail(usage)
     }
     if words[1] == "glass" {
         guard words.count == 3, let ml = WaterAmount.parse(words[2]), ml >= WaterAmount.minGlass, ml <= WaterAmount.maxGlass else {

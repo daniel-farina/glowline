@@ -225,15 +225,13 @@ extension Controller {
         if chartOnClick(p) { return showChart(p) }
         switch p.source {
         case HealthStatus.source where p.id == WaterAmount.metric:
-            clickWater(waterGlass)
+            showWaterPopover(p)
         case CalendarPill.source:
             if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
                 NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
             }
         case "focus" where p.id == "focus":
-            guard let focus else { return }
-            if focus.timer.paused { focus.resume() } else { focus.pause() }
-            poll("focus")
+            showFocusPopover(p)
         default:
             showSettings(tab: "pills:" + p.key)
         }
@@ -301,8 +299,13 @@ extension Controller {
             if Actions.url(p.open) != nil { add("Open", to: menu, image: IconPainter.menuSymbol("arrow.up.right.square")) { [weak self] in _ = self?.openLink(p.open) } }
             if !extra.isEmpty || Actions.url(p.open) != nil { menu.addItem(.separator()) }
             if p.source == HealthStatus.source && p.id == WaterAmount.metric {
-                for ml in waterChoices() {
-                    add("+" + WaterMath.amount(milliliters: ml), to: menu, image: IconPainter.menuSymbol("drop.fill")) { [weak self] in self?.clickWater(ml) }
+                for preset in waterPresets {
+                    let amount = WaterAmount.short(preset.milliliters)
+                    let title = preset.label.caseInsensitiveCompare(amount) == .orderedSame
+                        ? "+\(amount)"
+                        : "+\(amount) \u{00B7} \(preset.label)"
+                    let sym = IconPainter.exists(preset.symbol) ? preset.symbol : "drop.fill"
+                    add(title, to: menu, image: IconPainter.menuSymbol(sym)) { [weak self] in self?.clickWater(preset.milliliters) }
                 }
                 add("Undo Last", to: menu, image: IconPainter.menuSymbol("arrow.uturn.backward")) { [weak self] in
                     guard let self else { return }
