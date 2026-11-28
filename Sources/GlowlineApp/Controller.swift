@@ -41,6 +41,10 @@ final class Settings {
         get { d.bool(forKey: "healthEnabled") }
         set { d.set(newValue, forKey: "healthEnabled") }
     }
+    var pluginsEnabled: Bool {
+        get { d.bool(forKey: "pluginsEnabled") }
+        set { d.set(newValue, forKey: "pluginsEnabled") }
+    }
     var clickable: Bool {
         get { d.bool(forKey: "pillsClickable") }
         set { d.set(newValue, forKey: "pillsClickable") }
@@ -108,7 +112,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let own = Engine.reserved
     static let testSource = Engine.reserved + ".test"
     static let phone = "phone"
-    static let builtIn = ["sitting", CalendarPill.source, HealthStatus.source, phone]
+    static let builtIn = ["sitting", CalendarPill.source, HealthStatus.source, phone, "plugins"]
     static let zones: [String: Zone] = ["focus": .center]
     static let expected: [String: [String]] = [
         "battery": ["battery"],
@@ -135,6 +139,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var calendarText: String?
     var health: HealthBridge?
     var healthSig: String?
+    var plugins: PluginRunner?
+    var hiddenUntil: Date?
+    var lastActiveDisplay: NSRect?
     var known: [String: KnownPill] = [:]
     var registered: [String: Registered] = [:]
     var registeredOrder: [String] = []
@@ -184,6 +191,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.build() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.render() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, BarLayout.shared.settings.displays == .active else { return }
+            self.render()
+        }
         HistoryKeeper.shared.start()
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         let every = min(5, max(1, settings.sitSeconds / 10))
@@ -191,6 +202,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.calendarTick() }
         if settings.calendarEnabled { setCalendar(true) }
         registerBuiltIn()
+        plugins = PluginRunner(
+            onCommands: { [weak self] commands in self?.pluginCommands(commands) },
+            onStatusChange: { [weak self] in self?.syncModel() })
+        plugins?.setEnabled(settings.pluginsEnabled)
         health = HealthBridge(
             defaults: settings.d,
             readings: { [weak self] rs in self?.healthReadings(rs) },
@@ -204,6 +219,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        plugins?.stopAll()
         HistoryKeeper.shared.flush()
         server?.stop()
     }
@@ -223,26 +239,74 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func tick() {
         ticks += 1
-        var changed = store.expire(now: Date())
+        let now = Date()
+        var changed = store.expire(now: now)
+        if let until = hiddenUntil, until <= now {
+            hiddenUntil = nil
+            changed = true
+        }
+        if BarLayout.shared.settings.displays == .active {
+            let current = activeDisplayFrame()
+            if current != lastActiveDisplay {
+                lastActiveDisplay = current
+                changed = true
+            }
+        }
         if ticks % 4 == 0 {
             loadRules()
             if let health, health.on != healthWanted { applyHealth() }
         }
         if ticks % 60 == 0 { changed = true }
         if ticks % 20 == 0 { HistoryKeeper.shared.tick({ self.store.snapshot().pills }, healthOn: settings.healthEnabled) }
-        if engine.effect(store.effects, now: Date()).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
+        if engine.effect(store.effects, now: now).rawValue != drawn?.split(separator: "|").first.map(String.init) { changed = true }
         if changed { render() }
     }
 
+    func activeDisplayFrame() -> NSRect? {
+        if let main = NSScreen.main { return main.frame }
+        let mouse = NSEvent.mouseLocation
+        if let underMouse = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) { return underMouse.frame }
+        return NSScreen.screens.first?.frame
+    }
+
+    func targetDisplayFrame(_ mode: DisplayTarget) -> NSRect? {
+        switch mode {
+        case .all: return nil
+        case .primary: return NSScreen.screens.first?.frame
+        case .active: return activeDisplayFrame()
+        }
+    }
+
+    func barDisplayFrame(_ bar: Bar) -> NSRect? {
+        if let s = bar.window.screen { return s.frame }
+        return NSScreen.screens.first(where: { $0.frame.intersects(bar.window.frame) })?.frame
+    }
+
+    var hiddenTemporarily: Bool {
+        hiddenUntil.map { $0 > Date() } ?? false
+    }
+
     func render() {
+        let now = Date()
         let snap = store.snapshot()
-        let effect = engine.effect(store.effects, now: Date())
-        let pills = engine.present(snap.pills, now: Date())
+        let effect = engine.effect(store.effects, now: now)
+        let pills = engine.present(snap.pills, now: now)
         let r = reduced
-        let paused = settings.paused
+        let paused = settings.paused || hiddenTemporarily
+        let displays = BarLayout.shared.settings.displays
+        let targetFrame = targetDisplayFrame(displays)
+        if displays == .active { lastActiveDisplay = targetFrame }
         let key = "\(effect.rawValue)|\(snap.burst)|\(r)|\(settings.thickness)"
         for b in bars {
-            b.setHidden(paused)
+            let showOnDisplay: Bool
+            if displays == .all {
+                showOnDisplay = true
+            } else if let targetFrame, let barFrame = barDisplayFrame(b) {
+                showOnDisplay = barFrame == targetFrame
+            } else {
+                showOnDisplay = false
+            }
+            b.setHidden(paused || !showOnDisplay)
             if key != drawn { b.strip(effect, reduced: r, extra: CGFloat(settings.thickness - 1)) }
             b.pills(pills, reduced: r)
         }
@@ -370,6 +434,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case "sitting": setSitting(on)
             case CalendarPill.source: setCalendar(on)
             case HealthStatus.source: setHealth(on)
+            case "plugins": setPlugins(on)
             default:
                 if registered[id] != nil {
                     setReading(id, on)
@@ -574,6 +639,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         o["water"] = waterStatus()
         o["effect"] = engine.effect(store.effects, now: Date()).rawValue
         o["paused"] = settings.paused
+        if let until = hiddenUntil, until > Date() {
+            o["hiddenUntil"] = Int(until.timeIntervalSince1970)
+        }
+        o["displays"] = BarLayout.shared.settings.displays.rawValue
+        o["plugins"] = [
+            "enabled": settings.pluginsEnabled,
+            "directory": Paths.plugins,
+            "count": plugins?.specs.count ?? 0,
+            "scripts": plugins?.statusEntries() ?? [],
+        ]
         o["reducedMotion"] = reduced
         o["thickness"] = settings.thickness
         o["clickable"] = settings.clickable
@@ -623,6 +698,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "sitting": return settings.sittingEnabled
         case CalendarPill.source: return settings.calendarEnabled
         case HealthStatus.source: return settings.healthEnabled
+        case "plugins": return settings.pluginsEnabled
         default: return registered[source] != nil ? readingOn(source) : (engine.set.sources[source]?.enabled ?? true)
         }
     }
@@ -706,7 +782,24 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             titles[id] = summary.map { entry.source.title + ": " + $0 } ?? entry.source.title
         }
         model.load(set: engine.set, rows: rows(), error: rulesError, settings: settings, calendarNote: calendarNote(), healthNote: healthNote(),
-                   pills: pillRows(), readingOn: on, readingTitles: titles)
+                   pluginsNote: pluginsNote(), pills: pillRows(), readingOn: on, readingTitles: titles)
+    }
+
+    func setPlugins(_ on: Bool) {
+        settings.pluginsEnabled = on
+        plugins?.setEnabled(on)
+        syncModel()
+        render()
+    }
+
+    func pluginCommands(_ commands: [Command]) {
+        guard !commands.isEmpty else { return }
+        for command in commands { post(command) }
+        render()
+    }
+
+    func pluginsNote() -> String {
+        plugins?.note ?? "Off. Put executable scripts in plugins/ and turn on to run them."
     }
 
     func healthNote() -> String {
@@ -929,6 +1022,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             m.addItem(i)
         }
         add("Pause", #selector(togglePause), on: settings.paused)
+        if let until = hiddenUntil, until > Date() {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            add("Hidden until \(f.string(from: until)) (Resume)", #selector(toggleHideHour), on: true)
+        } else {
+            add("Hide for 1 hour", #selector(toggleHideHour))
+        }
         add("Reduced motion", #selector(toggleReduced), on: settings.reducedMotion)
         add("Follow system Reduce Motion", #selector(toggleFollow), on: settings.followSystemMotion)
         add("Sitting reminder", #selector(toggleSitting), on: settings.sittingEnabled)
@@ -973,6 +1073,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func togglePause() {
         settings.paused.toggle()
+        render()
+    }
+
+    @objc func toggleHideHour() {
+        if hiddenTemporarily {
+            hiddenUntil = nil
+        } else {
+            hiddenUntil = Date().addingTimeInterval(3600)
+        }
         render()
     }
 

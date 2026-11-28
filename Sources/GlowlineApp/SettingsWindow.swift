@@ -36,6 +36,8 @@ final class SettingsModel: ObservableObject {
     @Published var calendarNote = ""
     @Published var healthEnabled = false
     @Published var healthNote = ""
+    @Published var pluginsEnabled = false
+    @Published var pluginsNote = ""
     @Published var pills: [PillRow] = []
     @Published var readingOn: [String: Bool] = [:]
     @Published var readingTitles: [String: String] = [:]
@@ -74,7 +76,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func load(set: RuleSet, rows: [SourceRow], error: String?, settings: Settings, calendarNote: String, healthNote: String,
-              pills: [PillRow], readingOn: [String: Bool], readingTitles: [String: String]) {
+              pluginsNote: String, pills: [PillRow], readingOn: [String: Bool], readingTitles: [String: String]) {
         loading = true
         if self.pills != pills { self.pills = pills }
         if self.readingOn != readingOn { self.readingOn = readingOn }
@@ -92,6 +94,8 @@ final class SettingsModel: ObservableObject {
         if self.calendarNote != calendarNote { self.calendarNote = calendarNote }
         if healthEnabled != settings.healthEnabled { healthEnabled = settings.healthEnabled }
         if self.healthNote != healthNote { self.healthNote = healthNote }
+        if pluginsEnabled != settings.pluginsEnabled { pluginsEnabled = settings.pluginsEnabled }
+        if self.pluginsNote != pluginsNote { self.pluginsNote = pluginsNote }
         loadOptions(settings.d)
         if let s = selected, !set.rules.contains(where: { $0.id == s }) { selected = nil }
         loading = false
@@ -114,6 +118,7 @@ final class SettingsModel: ObservableObject {
             case "sitting": return self.sittingEnabled
             case CalendarPill.source: return self.calendarEnabled
             case HealthStatus.source: return self.healthEnabled
+            case "plugins": return self.pluginsEnabled
             default: return self.readingOn[row.name] ?? self.set.sources[row.name]?.enabled ?? true
             }
         }, set: { on in
@@ -121,6 +126,7 @@ final class SettingsModel: ObservableObject {
             case "sitting": self.controller?.setSitting(on)
             case CalendarPill.source: self.controller?.setCalendar(on)
             case HealthStatus.source: self.controller?.setHealth(on)
+            case "plugins": self.controller?.setPlugins(on)
             default:
                 if self.readingOn[row.name] != nil { self.controller?.setReading(row.name, on) } else { self.prefs(row.name) { $0.enabled = on } }
             }
@@ -142,6 +148,7 @@ final class SettingsModel: ObservableObject {
     func detail(_ row: SourceRow) -> String {
         if row.name == CalendarPill.source { return calendarNote }
         if row.name == HealthStatus.source { return healthNote }
+        if row.name == "plugins" { return pluginsNote }
         if row.last.isEmpty, let title = readingTitles[row.name] { return title }
         if row.last.isEmpty, row.name == Controller.phone { return "Messages sent with the Send to Glowline action in Shortcuts on your iPhone. Needs Health from iPhone on." }
         if row.last.isEmpty { return row.name == "sitting" ? "Reminds you to move after a long stretch at the keyboard" : "Nothing received since Glowline started" }
@@ -193,6 +200,14 @@ final class SettingsModel: ObservableObject {
 
     func add() {
         let r = Rule(name: "New rule")
+        set.rules.append(r)
+        selected = r.id
+        testResult = ""
+    }
+
+    func addTemplate(_ template: Rule) {
+        var r = template
+        r.id = UUID().uuidString
         set.rules.append(r)
         selected = r.id
         testResult = ""
@@ -415,6 +430,13 @@ struct RulesTab: View {
                     }
                     HStack(spacing: 4) {
                         Button { model.add() } label: { Image(systemName: "plus") }.help("Add a rule")
+                        Menu("Add template...") {
+                            ForEach(RuleSet.templates) { template in
+                                Button(template.name) { model.addTemplate(template) }
+                            }
+                        }
+                        .controlSize(.small)
+                        .fixedSize()
                         Button { model.remove() } label: { Image(systemName: "minus") }.help("Delete the selected rule").disabled(model.selection == nil)
                         Button { model.move(-1) } label: { Image(systemName: "arrow.up") }.help("Move up").disabled(model.selection == nil)
                         Button { model.move(1) } label: { Image(systemName: "arrow.down") }.help("Move down").disabled(model.selection == nil)
@@ -565,12 +587,41 @@ struct QuietTab: View {
     }
 }
 
+struct ThemeSelectorSection: View {
+    @ObservedObject var store = LooksStore.shared
+
+    var active: ThemePreset? {
+        Themes.matching(store.looks)
+    }
+
+    var body: some View {
+        Section("Theme") {
+            HStack(spacing: 6) {
+                ForEach(Themes.all) { theme in
+                    if active?.id == theme.id {
+                        Button(theme.name) { store.update { $0 = theme.looks } }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                    } else {
+                        Button(theme.name) { store.update { $0 = theme.looks } }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                }
+            }
+            Text(active?.summary ?? "Pick a preset to apply coordinated strip animations and pill styles in one click.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct AppearanceTab: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
             StartupSection()
+            ThemeSelectorSection()
             Section("Strip") {
                 Picker("Thickness", selection: Binding(get: { model.thickness }, set: { model.controller?.setThickness(to: $0) })) {
                     Text("1").tag(1)
