@@ -80,5 +80,6 @@ cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 codesign --force --sign "$IDENTITY" --timestamp=none "$APP/Contents/Resources/bin/glowline" 2>/dev/null
 codesign --force --sign "$IDENTITY" --timestamp=none --entitlements "$WORK/signed.entitlements" "$APP" 2>/dev/null
 codesign --verify --strict "$APP"
+rm -rf "$WORK"
 echo "$APP"
 echo "$APP/Contents/Resources/bin/glowline"
