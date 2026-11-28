@@ -11,12 +11,15 @@ struct DashboardView: View {
             List {
                 Section("Today") {
                     if let s = model.snapshot {
-                        row("figure.walk", "Steps", PillFormat.whole(s.steps, locale: locale))
-                        row("flame", "Active energy", "\(PillFormat.whole(Int(s.activeEnergyKcal.rounded()), locale: locale)) kcal")
-                        row("map", "Distance", distance(s))
-                        row("figure.stand", "Stand hours", PillFormat.whole(s.standHours, locale: locale))
-                        row("timer", "Exercise", "\(PillFormat.whole(s.exerciseMinutes, locale: locale)) min")
-                        if let moved = s.lastMovementAt {
+                        let readings = HealthReadings.all(for: s, locale: locale)
+                        ForEach(readings, id: \.id) { reading in
+                            row(symbol(reading), title(reading), value(reading))
+                        }
+                        if readings.isEmpty {
+                            Text("Nothing is shared. Choose what to share below.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if s.shares(.steps), let moved = s.lastMovementAt {
                             row("clock.arrow.circlepath", "Last movement", moved.formatted(date: .omitted, time: .shortened))
                         }
                     } else {
@@ -40,6 +43,13 @@ struct DashboardView: View {
                     Section {
                         Label("Health data is not available on this device.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        ShareView()
+                    } label: {
+                        Label("What to share", systemImage: "slider.horizontal.3")
                     }
                 }
                 Section("Sync") {
@@ -74,6 +84,11 @@ struct DashboardView: View {
                     }
                     .disabled(model.syncing)
                 }
+                Section("Shortcuts") {
+                    Text("The Shortcuts app has a Send to Glowline action. Use it in an automation, such as arriving home or a timer ending, to put a short message on your Mac's bar. It reaches the Mac within a few minutes.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Section {
                     Text("In the background iOS updates these numbers about once an hour. They are saved only to your private iCloud storage.")
                         .font(.footnote)
@@ -94,9 +109,32 @@ struct DashboardView: View {
         }
     }
 
-    private func distance(_ s: HealthSnapshot) -> String {
-        let unit = DistanceUnit(locale: locale)
-        return "\(PillFormat.oneDecimal(unit.value(meters: s.distanceMeters), locale: locale)) \(unit.label.lowercased())"
+    private func metric(_ reading: HealthReading) -> HealthMetric? {
+        HealthMetric(rawValue: reading.id)
+    }
+
+    private func symbol(_ reading: HealthReading) -> String {
+        metric(reading)?.symbol ?? "circle"
+    }
+
+    private func title(_ reading: HealthReading) -> String {
+        metric(reading)?.title ?? reading.label.capitalized
+    }
+
+    private func value(_ reading: HealthReading) -> String {
+        switch reading.unit {
+        case "steps", "hours", "flights", "workouts":
+            return reading.text
+        case "%":
+            let s = model.snapshot
+            if s?.charging == true { return "\(reading.text), charging" }
+            if s?.lowPower == true { return "\(reading.text), Low Power Mode" }
+            return reading.text
+        case "min":
+            return reading.id == HealthMetric.sleep.rawValue ? reading.text.lowercased() : "\(reading.text) min"
+        default:
+            return "\(reading.text) \(reading.unit)"
+        }
     }
 
     private func row(_ icon: String, _ title: String, _ value: String) -> some View {

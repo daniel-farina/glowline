@@ -16,7 +16,7 @@ struct OnboardingView: View {
                 Text("Glowline shows today's activity on the strip along the top of your Mac's screen. This app is what gets the numbers there.")
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 16) {
-                    point("heart.text.square", "What is read", "Today's steps, active energy, walking and running distance, stand hours and exercise minutes. Nothing else, and nothing is written to Health.")
+                    point("heart.text.square", "What is read", "Today's steps, active energy, walking and running distance, stand hours and exercise minutes. More kinds, such as sleep or heart rate, are off until you turn them on. Nothing is written to Health.")
                     point("icloud", "Where it goes", "One small record with today's totals is saved to your own private iCloud storage. Your Mac reads it from there.")
                     point("lock", "Who can see it", "Only devices signed in to your Apple Account. No other server is involved.")
                     point("clock", "How fresh it is", "iOS wakes this app about once an hour when new data arrives. Open the app for an immediate update.")

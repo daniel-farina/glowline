@@ -203,4 +203,100 @@ final class GlowlineHealthReceiverTests: XCTestCase {
         await source.stop()
         XCTAssertEqual(sink.lines.last, #"{"op":"clear","source":"health"}"#)
     }
+
+    func message(_ id: String, _ text: String = "Arrived home", kind: MessageKind = .done, seconds: Int? = 20, age: TimeInterval = 10) -> PhoneMessage {
+        PhoneMessage(id: id, text: text, kind: kind, seconds: seconds, createdAt: now.addingTimeInterval(-age))
+    }
+
+    func testInboxEmitsEachMessageOnce() {
+        var inbox = PhoneInbox()
+        let first = inbox.take([message("ABCDEFGH-1")], now: now)
+        XCTAssertEqual(first.pills, [.pill(source: "phone", id: "msg-abcdefgh", kind: "done", text: "Arrived home", zone: "center", ttl: 20)])
+        XCTAssertEqual(first.consumed, ["ABCDEFGH-1"])
+        let again = inbox.take([message("ABCDEFGH-1")], now: now)
+        XCTAssertEqual(again.pills, [])
+        XCTAssertEqual(again.consumed, ["ABCDEFGH-1"])
+    }
+
+    func testInboxSkipsStaleMessagesButConsumesThem() {
+        var inbox = PhoneInbox()
+        let step = inbox.take([message("old", age: 3600), message("new", age: 5)], now: now)
+        XCTAssertEqual(step.pills.map(\.id), ["msg-new"])
+        XCTAssertEqual(step.consumed, ["old", "new"])
+    }
+
+    func testInboxForgetsMessagesThatAreGone() {
+        var inbox = PhoneInbox()
+        _ = inbox.take([message("a")], now: now)
+        _ = inbox.take([], now: now)
+        XCTAssertEqual(inbox.seen, [])
+    }
+
+    func testInboxOrdersByTime() {
+        var inbox = PhoneInbox()
+        let step = inbox.take([message("b", age: 5), message("a", age: 50)], now: now)
+        XCTAssertEqual(step.pills.map(\.id), ["msg-a", "msg-b"])
+    }
+
+    func testSourceDeliversPhoneMessagesOnceAndRemovesThem() async {
+        let fixed = now
+        let sink = RecordingSink()
+        let messages = MemoryMessageStore([message("m1", kind: .needs)], clock: { fixed })
+        let source = HealthSource(store: MemorySnapshotStore(nil), messages: messages, sink: sink, locale: locale, clock: { fixed })
+        await source.refresh()
+        await source.refresh()
+        XCTAssertEqual(sink.lines.filter { $0.contains("\"source\":\"phone\"") }.count, 1)
+        XCTAssertTrue(sink.lines.contains { $0.contains("\"kind\":\"needs\"") && $0.contains("\"ttl\":20") })
+        let left = await messages.all()
+        XCTAssertEqual(left, [])
+    }
+
+    func testSourceRetriesMessagesAfterAFailedSend() async {
+        let fixed = now
+        let sink = RecordingSink()
+        sink.accept(false)
+        let messages = MemoryMessageStore([message("m1")], clock: { fixed })
+        let source = HealthSource(store: MemorySnapshotStore(nil), messages: messages, sink: sink, locale: locale, clock: { fixed })
+        await source.refresh()
+        let kept = await messages.all()
+        XCTAssertEqual(kept.count, 1)
+        sink.accept(true)
+        await source.refresh()
+        XCTAssertEqual(sink.lines.filter { $0.contains("msg-m1") }.count, 1)
+    }
+
+    func testSourceDoesNotRepeatAMessageThatIsStillStored() async {
+        let fixed = now
+        let sink = RecordingSink()
+        let messages = MemoryMessageStore([message("m1")], clock: { fixed })
+        let source = HealthSource(store: MemorySnapshotStore(nil), messages: messages, sink: sink, locale: locale, clock: { fixed })
+        await source.refresh()
+        await messages.set([message("m1")])
+        await source.refresh()
+        XCTAssertEqual(sink.lines.filter { $0.contains("msg-m1") }.count, 1)
+    }
+
+    func testSourcePublishesReadings() async {
+        let fixed = now
+        var s = snapshot()
+        s.sleepMinutes = 400
+        s.shared = ["steps", "sleep"]
+        let source = HealthSource(store: MemorySnapshotStore(s), sink: RecordingSink(), locale: locale, clock: { fixed })
+        await source.refresh()
+        let readings = await source.readings
+        XCTAssertEqual(readings.map(\.id), ["steps", "sleep"])
+        XCTAssertEqual(readings.last?.text, "6H 40M")
+    }
+
+    func testExtraValuesBecomePills() {
+        var emitter = PillEmitter()
+        var s = snapshot()
+        s.heartRate = 64
+        s.shared = ["steps", "heart"]
+        let out = emitter.update(s, now: now, locale: locale)
+        XCTAssertEqual(out, [
+            .pill(source: "health", id: "steps", text: "6,240 STEPS"),
+            .pill(source: "health", id: "heart", text: "64 BPM")
+        ])
+    }
 }

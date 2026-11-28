@@ -14,6 +14,10 @@ public struct PillMessage: Encodable, Equatable {
         PillMessage(op: "pill", source: source, id: id, kind: "info", text: text, zone: "left", ttl: 0)
     }
 
+    public static func pill(source: String, id: String, kind: String, text: String, zone: String, ttl: Int) -> PillMessage {
+        PillMessage(op: "pill", source: source, id: id, kind: kind, text: text, zone: zone, ttl: ttl)
+    }
+
     public static func remove(source: String, id: String) -> PillMessage {
         PillMessage(op: "pill_rm", source: source, id: id)
     }

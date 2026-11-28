@@ -100,5 +100,20 @@ public struct CloudSnapshotStore: SnapshotStore {
         info.shouldSendContentAvailable = true
         subscription.notificationInfo = info
         _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
+        await watch(GlowlineCloud.recordType, id: GlowlineCloud.snapshotQuerySubscriptionID)
+        await watch(GlowlineCloud.inboxRecordType, id: GlowlineCloud.inboxSubscriptionID)
+    }
+
+    private func watch(_ recordType: String, id: String) async {
+        let subscription = CKQuerySubscription(
+            recordType: recordType,
+            predicate: NSPredicate(value: true),
+            subscriptionID: id,
+            options: [.firesOnRecordCreation, .firesOnRecordUpdate]
+        )
+        let info = CKSubscription.NotificationInfo()
+        info.shouldSendContentAvailable = true
+        subscription.notificationInfo = info
+        _ = try? await database.modifySubscriptions(saving: [subscription], deleting: [])
     }
 }

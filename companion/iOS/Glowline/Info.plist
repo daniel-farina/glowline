@@ -25,7 +25,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Glowline reads today's steps, active energy, walking and running distance, stand hours and exercise minutes so your Mac can show them on its menu bar strip.</string>
+	<string>Glowline reads the kinds of data you choose to share, such as today's steps, active energy, distance, stand hours, exercise, sleep, heart rate, workouts, mindful minutes, water and flights climbed, so your Mac can show them on its menu bar strip.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
