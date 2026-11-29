@@ -220,6 +220,101 @@ Glowline places pills only in free menu bar space: after the front app's menus, 
 
 Without extra permission the width of the front app's menus is estimated, which is close for common apps and cautious for unknown ones. Settings, **Layout**, "Improve placement (needs Accessibility)" makes it exact; Glowline never asks for that permission by itself. See [docs/layout.md](docs/layout.md).
 
+## Inside Settings
+
+Glowline ships with a native macOS Settings window across seven tabs. Expand any slide below (or browse the interactive slide tour on the [live website](https://daniel-farina.github.io/glowline/#settings)).
+
+<details open>
+<summary><strong>1 / 7 &middot; Sources</strong>: Built-in feeds, script plugins, world clock, and weather</summary>
+
+<br>
+
+<img src="docs/images/settings-sources.png" alt="Glowline Settings Sources tab" width="680">
+
+- Switch any built-in source (`sitting`, `calendar`, `health`, `phone`, `plugins`, `battery`, `system`, `network`) on or off; disabled sources are never polled.
+- Route an entire source to Left, Center, Right, or keep it As sent.
+- Set World Clock zones (`12 hour` or 24h) and Open-Meteo Weather city (`Fahrenheit` or Celsius) with no API key required.
+
+</details>
+
+<details>
+<summary><strong>2 / 7 &middot; Pills</strong>: Visibility, drag ordering, daily goals, and chart history</summary>
+
+<br>
+
+<img src="docs/images/settings-pills.png" alt="Glowline Settings Pills tab" width="680">
+
+- Toggle individual pills, drag handles to set your exact order inside a zone, or move any pill to another zone.
+- Control `Chart on click` per pill and bring back hidden or muted pills with one button.
+- Set daily goals for Steps, Stand hours, and Water (ml), and toggle or clear local chart history.
+
+</details>
+
+<details>
+<summary><strong>3 / 7 &middot; Rules</strong>: Live threshold, regex, and state matching with templates</summary>
+
+<br>
+
+<img src="docs/images/settings-rules.png" alt="Glowline Settings Rules tab" width="680">
+
+- Rules run top to bottom on every incoming message: match by source, kind, text substring/regex, numeric thresholds, goal percentage, time of day, or state name (`ON`, `OFF`, `WI-FI`, `CRITICAL`).
+- Restyle colors, add badges or icons, rewrite text, or escalate to a strip alert automatically.
+- Pick starter automations from **Add template...** or edit `rules.json` directly (`glowline rules list`).
+
+</details>
+
+<details>
+<summary><strong>4 / 7 &middot; Quiet hours</strong>: Keep the top-edge strip dark overnight</summary>
+
+<br>
+
+<img src="docs/images/settings-quiet-hours.png" alt="Glowline Settings Quiet hours tab" width="680">
+
+- Set any **From** and **Until** window (for example 10:00 PM to 7:00 AM).
+- Pills remain quietly visible in the menu bar while non-urgent strip lights stay off.
+- Only `critical` alerts break through during quiet hours.
+
+</details>
+
+<details>
+<summary><strong>5 / 7 &middot; Appearance</strong>: One-click themes, CLI installer, strip thickness, and motion</summary>
+
+<br>
+
+<img src="docs/images/settings-appearance.png" alt="Glowline Settings Appearance tab" width="680">
+
+- Switch between 6 coordinated themes in one click: **Cyberpunk**, **macOS Native**, **Aurora**, **Minimal**, **Terminal**, and **Focus Zen** (`glowline theme apply <id>`).
+- Toggle **Open at login** and install the `glowline` CLI onto your `PATH` directly from the app.
+- Adjust strip thickness (`1` or `2` px), icon set, clickability, and Reduced Motion.
+
+</details>
+
+<details>
+<summary><strong>6 / 7 &middot; Animations</strong>: Per-alert strip styles, custom color palettes, and pill motion</summary>
+
+<br>
+
+<img src="docs/images/settings-animations.png" alt="Glowline Settings Animations tab" width="680">
+
+- Assign any of 20 strip animations (Comets, Aurora, Rainbow, Heartbeat, Scanner, Meteors, and more) to each alert level.
+- Customize multi-color palettes plus **Speed**, **Intensity**, **Glow**, and **Thickness** sliders with live **Preview**.
+- Configure pill styles (`Frosted`, `Aurora`, `Accent`, `Glass`), orbiting border motion, and SF Symbol icon motion per pill kind.
+
+</details>
+
+<details>
+<summary><strong>7 / 7 &middot; Layout</strong>: Multi-display targeting, spacing sliders, and notch rules</summary>
+
+<br>
+
+<img src="docs/images/settings-layout.png" alt="Glowline Settings Layout tab" width="680">
+
+- Choose **All displays**, **Primary display**, or **Active display** for multi-monitor setups.
+- Keep **Compact pills** on Automatic for notched or narrow screens, or optionally hang pills below the menu bar when space runs out.
+- Fine-tune margins around system menus/icons, inter-pill spacing, and per-group zone anchoring.
+
+</details>
+
 ## iPhone companion
 
 Apple Health cannot be read on a Mac. The iPhone app in `companion/` reads the figures you choose to share and saves them to your own private iCloud database, and the Mac app shows each as a pill. It also adds a "Send to Glowline" action to Shortcuts, so an automation on the phone (arriving home, battery low, a timer ending) can put a pill on the Mac.

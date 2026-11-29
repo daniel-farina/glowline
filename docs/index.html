@@ -30,6 +30,7 @@
         <a href="#simulator">Live Simulator</a>
         <a href="#animations">Animations</a>
         <a href="#charts">Charts</a>
+        <a href="#settings">Settings</a>
         <a href="#modularity">CLI &amp; Socket</a>
         <a href="#demo">Demo</a>
       </nav>
@@ -453,7 +454,7 @@
             <span class="nature-chip cyan">One-Click Hydration &amp; Focus</span>
             <h3>Log a bottle or start a sprint without leaving your flow</h3>
             <p>
-              Click the Water pill to log a Sip (100 ml), Cup (250 ml), Glass (350 ml), or a 0.5 L, 1 L, or 1.5 L bottle in one click, with instant Undo and optional Apple Health write-back through the iPhone companion. Start or pause Focus timers directly from the bar or terminal (`glowline focus start 25`).
+              Click the Water pill to log a Sip (100 ml), Cup (250 ml), Glass (350 ml), or a 0.5 L, 1 L, or 1.5 L bottle in one click, with instant Undo and optional Apple Health write-back through the iPhone companion. Start or pause Focus timers directly from the bar or terminal (<code>glowline focus start 25</code>).
             </p>
             <div class="bottle-row">
               <div class="bottle-pill">Sip<span>100 ml</span></div>
@@ -502,7 +503,7 @@
           <span class="section-kicker">Infinite Modularity</span>
           <h2 class="section-title">CLI, Unix JSON socket, rules, themes, and script plugins</h2>
           <p class="section-desc">
-            Every sender speaks simple newline-delimited JSON over `~/Library/Application Support/Glowline/glowline.sock` or uses the `glowline` CLI. Switch themes, swap workspace profiles, run `glowline doctor`, or drop executable scripts into your plugins folder.
+            Every sender speaks simple newline-delimited JSON over <code>~/Library/Application Support/Glowline/glowline.sock</code> or uses the <code>glowline</code> CLI. Switch themes, export or import profiles, run <code>glowline doctor</code>, or drop executable scripts into your plugins folder.
           </p>
         </div>
 
@@ -518,9 +519,9 @@
             <button type="button" class="copy-btn" id="copy-code-btn">Copy</button>
           </div>
 
-          <pre class="code-panel is-active" data-code-panel="cli"><code><span class="tok-c"># Switch themes, profiles, or run diagnostics</span>
-<span class="tok-f">glowline</span> theme aurora
-<span class="tok-f">glowline</span> profile deep-work
+          <pre class="code-panel is-active" data-code-panel="cli"><code><span class="tok-c"># Switch themes, share profiles, or run diagnostics</span>
+<span class="tok-f">glowline</span> theme apply aurora
+<span class="tok-f">glowline</span> profile export setup.json
 <span class="tok-f">glowline</span> doctor
 
 <span class="tok-c"># Drive the strip, measured pills, focus, and hydration</span>
@@ -597,6 +598,186 @@ printf <span class="tok-s">'{"op":"pill","source":"github","id":"prs","value":%s
       </div>
     </section>
 
+    <!-- Feature 6b: Inside Glowline Settings (Interactive 7-Tab Slide Tour) -->
+    <section class="section" id="settings">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Inside Settings</span>
+          <h2 class="section-title">Every detail tunable in a native macOS window</h2>
+          <p class="section-desc">
+            Click any tab or use the arrows below to tour all seven native Settings screens, from built-in sources and pill ordering to rules, themes, animations, and multi-display layout.
+          </p>
+        </div>
+
+        <div class="settings-deck" id="settings-deck" tabindex="0" aria-label="Glowline Settings slide tour">
+          <div class="settings-tabs" role="tablist" aria-label="Settings tabs">
+            <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-slide="0">Sources</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="1">Pills</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="2">Rules</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="3">Quiet hours</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="4">Appearance</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="5">Animations</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-slide="6">Layout</button>
+          </div>
+
+          <div class="settings-stage">
+            <article class="settings-slide is-active" data-slide-index="0">
+              <div class="settings-shot">
+                <img src="images/settings-sources.png" alt="Glowline Settings Sources tab showing built-in toggles, plugins, world clock, and weather" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip cyan">1 / 7 &middot; Sources</span>
+                <h3>Turn any built-in source or script plugin on or off</h3>
+                <p>
+                  Every sender that posts to the bar appears here. Sources that are switched off are never polled, keeping battery and CPU overhead near zero.
+                </p>
+                <ul class="settings-points">
+                  <li>Toggle Sitting reminder, Calendar, Apple Health, Phone Shortcuts, Plugins, Battery, System load, and Network/VPN individually.</li>
+                  <li>Assign an entire source to Left, Center, Right, or keep it As sent.</li>
+                  <li>Configure World Clock zones (12h or 24h) and Open-Meteo Weather city (Celsius or Fahrenheit) with no API keys.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline sources</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="1">
+              <div class="settings-shot">
+                <img src="images/settings-pills.png" alt="Glowline Settings Pills tab showing drag-to-reorder pills, daily goals, and chart history controls" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip emerald">2 / 7 &middot; Pills</span>
+                <h3>Drag to order pills, set daily goals, and manage chart history</h3>
+                <p>
+                  Every pill the bar has seen is listed by zone. Your custom ordering always wins over the order messages arrive in.
+                </p>
+                <ul class="settings-points">
+                  <li>Switch individual pills on or off, drag handles to reorder, or move a pill to another zone.</li>
+                  <li>Enable or disable Chart on click per pill and restore hidden or muted pills in one click.</li>
+                  <li>Set daily targets for Steps, Stand hours, and Water (ml), and control local chart history retention.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline pills list</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="2">
+              <div class="settings-shot">
+                <img src="images/settings-rules.png" alt="Glowline Settings Rules tab showing top-to-bottom rule matching, templates, and state conditions" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip violet">3 / 7 &middot; Rules</span>
+                <h3>Judge values, text, and states with live rules</h3>
+                <p>
+                  Rules evaluate top to bottom on every incoming message so the bar celebrates wins and flags problems automatically.
+                </p>
+                <ul class="settings-points">
+                  <li>Match by source, kind, text substring or regex, numeric thresholds, percent of goal, time of day, or exact state name (<code>ON</code>, <code>OFF</code>, <code>WI-FI</code>, <code>CRITICAL</code>).</li>
+                  <li>Restyle pill colors, add icons or badges, rewrite labels, or escalate to a top-edge strip animation.</li>
+                  <li>Start fast with built-in examples and one-click rule templates from the <strong>Add template...</strong> menu.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline rules list</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="3">
+              <div class="settings-shot">
+                <img src="images/settings-quiet-hours.png" alt="Glowline Settings Quiet hours tab with nightly From and Until schedule" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip cyan">4 / 7 &middot; Quiet hours</span>
+                <h3>Keep the top-edge strip dark overnight</h3>
+                <p>
+                  Schedule a quiet window when you want glanceable pills without ambient light flashing along the top of your screen.
+                </p>
+                <ul class="settings-points">
+                  <li>Pick any From and Until time window, including overnight ranges like 10:00 PM to 7:00 AM.</li>
+                  <li>Pills stay quietly updated in the menu bar while non-urgent strip effects stay dark.</li>
+                  <li>Only <code>critical</code> alerts can break through during quiet hours.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline status</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="4">
+              <div class="settings-shot">
+                <img src="images/settings-appearance.png" alt="Glowline Settings Appearance tab showing Open at login, CLI install, 6 themes, and strip thickness" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip emerald">5 / 7 &middot; Appearance</span>
+                <h3>One-click curated themes, login item, and motion controls</h3>
+                <p>
+                  Tune the global look of your bar in seconds without manually editing dozens of animation parameters.
+                </p>
+                <ul class="settings-points">
+                  <li>Switch between 6 coordinated presets: Cyberpunk, macOS Native, Aurora, Minimal, Terminal, and Focus Zen.</li>
+                  <li>Toggle Open at login and install the <code>glowline</code> CLI onto your <code>PATH</code> with one button.</li>
+                  <li>Adjust strip thickness (1 px or 2 px), icon set (Symbols, Emoji, None), clickability, and Reduced Motion.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline theme apply aurora</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="5">
+              <div class="settings-shot">
+                <img src="images/settings-animations.png" alt="Glowline Settings Animations tab showing alert strip styles, custom color palettes, sliders, and preview" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip violet">6 / 7 &middot; Animations</span>
+                <h3>Fine-tune every strip alert and pill motion with live Preview</h3>
+                <p>
+                  Customize each alert urgency level and pill kind independently and preview changes immediately on your real screen.
+                </p>
+                <ul class="settings-points">
+                  <li>Assign any of 20 strip styles (Comets, Aurora, Rainbow, Heartbeat, Scanner, Meteors, and more) per alert type.</li>
+                  <li>Edit multi-color palettes and dial in Speed, Intensity, Glow, and Thickness sliders with instant Preview.</li>
+                  <li>Pick pill fill style (Frosted, Aurora, Accent, Glass), orbiting border motion, and SF Symbol icon motion per kind.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline styles</code></div>
+              </div>
+            </article>
+
+            <article class="settings-slide" data-slide-index="6">
+              <div class="settings-shot">
+                <img src="images/settings-layout.png" alt="Glowline Settings Layout tab showing multi-display targeting, compact pills, margins, and zone placement" loading="lazy">
+              </div>
+              <div class="settings-copy">
+                <span class="nature-chip cyan">7 / 7 &middot; Layout</span>
+                <h3>Multi-display targeting, spacing sliders, and notch rules</h3>
+                <p>
+                  Control exactly which monitors show Glowline and how pills adapt when app menus or a laptop notch claim menu bar space.
+                </p>
+                <ul class="settings-points">
+                  <li>Target All displays, Primary display only, or follow the Active display.</li>
+                  <li>Choose Automatic compact mode on notched or narrow displays, or optionally hang overflow pills below the menu bar.</li>
+                  <li>Fine-tune margins around system menus and icons, inter-pill spacing, and per-zone anchoring.</li>
+                </ul>
+                <div class="settings-cli"><code>glowline doctor</code></div>
+              </div>
+            </article>
+          </div>
+
+          <div class="settings-nav">
+            <button type="button" class="settings-arrow" id="settings-prev" aria-label="Previous settings slide">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              <span>Previous</span>
+            </button>
+            <div class="settings-dots" id="settings-dots" aria-label="Slide progress">
+              <button type="button" class="settings-dot is-active" data-settings-slide="0" aria-label="Slide 1: Sources"></button>
+              <button type="button" class="settings-dot" data-settings-slide="1" aria-label="Slide 2: Pills"></button>
+              <button type="button" class="settings-dot" data-settings-slide="2" aria-label="Slide 3: Rules"></button>
+              <button type="button" class="settings-dot" data-settings-slide="3" aria-label="Slide 4: Quiet hours"></button>
+              <button type="button" class="settings-dot" data-settings-slide="4" aria-label="Slide 5: Appearance"></button>
+              <button type="button" class="settings-dot" data-settings-slide="5" aria-label="Slide 6: Animations"></button>
+              <button type="button" class="settings-dot" data-settings-slide="6" aria-label="Slide 7: Layout"></button>
+            </div>
+            <button type="button" class="settings-arrow" id="settings-next" aria-label="Next settings slide">
+              <span>Next</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Feature 7: iPhone Health Companion -->
     <section class="section" id="companion">
       <div class="container">
@@ -605,7 +786,7 @@ printf <span class="tok-s">'{"op":"pill","source":"github","id":"prs","value":%s
             <span class="nature-chip emerald">iPhone Health Companion</span>
             <h2 class="section-title" style="font-size:clamp(24px,3vw,34px);">Apple Health metrics on your Mac, strictly private</h2>
             <p class="section-desc" style="margin-top:12px;">
-              Apple Health cannot be read directly on macOS. The open-source iPhone companion in `companion/` syncs the metrics you choose (steps, active energy, stand hours, water, sleep) and Shortcuts messages directly to your Mac.
+              Apple Health cannot be read directly on macOS. The open-source iPhone companion in <code>companion/</code> syncs the metrics you choose (steps, active energy, stand hours, water, sleep) and Shortcuts messages directly to your Mac.
             </p>
             <p class="section-desc" style="margin-top:12px;font-size:14.5px;">
               <strong>Honest setup note:</strong> There is no App Store build yet. The iPhone companion is installed in developer mode from source with your own Apple developer team, and the Mac app is signed with the same team so both share your private iCloud container.

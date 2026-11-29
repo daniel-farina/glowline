@@ -1176,6 +1176,62 @@
     });
   }
 
+  // Interactive 7-Tab Settings Slide Deck
+  const settingsDeck = document.getElementById("settings-deck");
+  if (settingsDeck) {
+    const slides = Array.from(settingsDeck.querySelectorAll(".settings-slide"));
+    const tabs = Array.from(settingsDeck.querySelectorAll(".settings-tab"));
+    const dots = Array.from(settingsDeck.querySelectorAll(".settings-dot"));
+    const prevBtn = document.getElementById("settings-prev");
+    const nextBtn = document.getElementById("settings-next");
+    let currentSlide = 0;
+
+    function goToSettingsSlide(idx) {
+      const total = slides.length;
+      if (!total) return;
+      currentSlide = ((idx % total) + total) % total;
+      slides.forEach((s, i) => s.classList.toggle("is-active", i === currentSlide));
+      tabs.forEach((t, i) => {
+        const active = i === currentSlide;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      dots.forEach((d, i) => d.classList.toggle("is-active", i === currentSlide));
+    }
+
+    tabs.forEach((t) => {
+      t.addEventListener("click", () => goToSettingsSlide(Number(t.dataset.settingsSlide)));
+    });
+    dots.forEach((d) => {
+      d.addEventListener("click", () => goToSettingsSlide(Number(d.dataset.settingsSlide)));
+    });
+    if (prevBtn) prevBtn.addEventListener("click", () => goToSettingsSlide(currentSlide - 1));
+    if (nextBtn) nextBtn.addEventListener("click", () => goToSettingsSlide(currentSlide + 1));
+
+    settingsDeck.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goToSettingsSlide(currentSlide - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goToSettingsSlide(currentSlide + 1);
+      }
+    });
+
+    let touchStartX = null;
+    settingsDeck.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) touchStartX = e.touches[0].clientX;
+    }, { passive: true });
+    settingsDeck.addEventListener("touchend", (e) => {
+      if (touchStartX === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      touchStartX = null;
+      if (Math.abs(dx) > 45) {
+        goToSettingsSlide(dx < 0 ? currentSlide + 1 : currentSlide - 1);
+      }
+    }, { passive: true });
+  }
+
   window.addEventListener("resize", () => {
     if (state.activePopover) positionPopoverToPill(state.activePopover);
   });
