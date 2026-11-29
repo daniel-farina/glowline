@@ -102,12 +102,11 @@ final class ChartWindow {
             if abs(p.frame.height - next.height) > 1 || abs(p.frame.width - next.width) > 1 {
                 p.setFrame(next, display: true)
             }
+            if let box = h.superview { h.frame = box.bounds }
         }
     }
 
     private static func panelSize(for hosting: NSHostingView<ChartView>) -> CGSize {
-        hosting.frame = NSRect(origin: .zero, size: CGSize(width: ChartView.width, height: 10))
-        hosting.layoutSubtreeIfNeeded()
         let fit = hosting.fittingSize
         return CGSize(width: ChartView.width, height: min(580, max(240, ceil(fit.height))))
     }

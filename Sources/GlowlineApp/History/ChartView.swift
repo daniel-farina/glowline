@@ -229,6 +229,7 @@ struct ChartView: View {
         }
         .padding(16)
         .frame(width: ChartView.width, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .animation(input.reduced ? nil : .easeOut(duration: 0.18), value: state.range)
     }
 
