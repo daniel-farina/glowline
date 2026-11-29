@@ -111,7 +111,7 @@
             <!-- MacBook Hardware Notch (toggleable) -->
             <div class="mac-notch" aria-hidden="true"></div>
 
-            <!-- macOS Menu Bar -->
+            <!-- macOS Menu Bar with Glowline Pills drawn directly inside the free bar space -->
             <div class="mac-menubar">
               <div class="menubar-left">
                 <svg class="apple-logo" viewBox="0 0 170 170" aria-hidden="true">
@@ -121,28 +121,11 @@
                 <span class="menubar-item">File</span>
                 <span class="menubar-item">Edit</span>
                 <span class="menubar-item">View</span>
-                <span class="menubar-item">Go</span>
               </div>
-              <div class="menubar-right">
-                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
-                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
-                  <circle cx="12" cy="19.5" r="1" fill="currentColor"/>
-                </svg>
-                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3" y="5" width="18" height="6" rx="3"/>
-                  <circle cx="8" cy="8" r="1.4" fill="currentColor"/>
-                  <rect x="3" y="13" width="18" height="6" rx="3"/>
-                  <circle cx="16" cy="16" r="1.4" fill="currentColor"/>
-                </svg>
-                <span class="menubar-clock" id="sim-clock">Tue 9:41 AM</span>
-              </div>
-            </div>
 
-            <!-- Interactive Glowline Pills Rail -->
-            <div class="glowline-pill-bar">
-              <div class="pill-dock-rail" id="pill-dock-rail">
-                <div class="pill-zone">
+              <!-- Interactive Glowline Pills (placed directly in free menu bar zones) -->
+              <div class="menubar-glowline" id="pill-dock-rail">
+                <div class="pill-zone pill-zone-left">
                   <!-- Steps Pill -->
                   <button type="button" class="gl-pill kind-emerald has-progress" id="pill-steps" data-pill="steps" style="--pill-progress: 100%;" aria-label="Steps pill, click for history chart">
                     <span class="gl-pill-icon" aria-hidden="true">
@@ -181,9 +164,9 @@
                   </button>
                 </div>
 
-                <div class="notch-spacer" aria-hidden="true">Notch</div>
+                <div class="notch-spacer" aria-hidden="true"></div>
 
-                <div class="pill-zone">
+                <div class="pill-zone pill-zone-right">
                   <!-- Focus Pill -->
                   <button type="button" class="gl-pill kind-violet" id="pill-focus" data-pill="focus" aria-label="Focus timer pill, click for controls">
                     <span class="gl-pill-icon" aria-hidden="true">
@@ -220,6 +203,26 @@
                     <span class="gl-pill-text" id="pill-cpu-text">34% CPU</span>
                   </button>
                 </div>
+              </div>
+
+              <div class="menubar-right">
+                <svg class="status-svg status-battery" viewBox="0 0 28 14" aria-hidden="true">
+                  <rect x="1" y="2" width="22" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                  <rect x="3" y="4" width="18" height="6" rx="1.2" fill="currentColor" opacity="0.9"/>
+                  <path d="M25 5.2v3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                  <circle cx="12" cy="19.5" r="1" fill="currentColor"/>
+                </svg>
+                <svg class="status-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="6" rx="3"/>
+                  <circle cx="8" cy="8" r="1.4" fill="currentColor"/>
+                  <rect x="3" y="13" width="18" height="6" rx="3"/>
+                  <circle cx="16" cy="16" r="1.4" fill="currentColor"/>
+                </svg>
+                <span class="menubar-clock" id="sim-clock">Tue 9:41 AM</span>
               </div>
             </div>
 

@@ -363,41 +363,48 @@ button {
 /* macOS Menu Bar */
 .mac-menubar {
   position: relative;
-  z-index: 20;
+  z-index: 22;
   height: 34px;
-  padding: 0 14px;
+  padding: 2px 12px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(14, 18, 28, 0.62);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  gap: 10px;
+  background: rgba(16, 20, 32, 0.56);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
   font-size: 13px;
   font-weight: 500;
   transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 
 .mac-desktop.is-light .mac-menubar {
-  background: rgba(248, 250, 255, 0.72);
-  border-bottom-color: rgba(15, 23, 42, 0.08);
-  color: rgba(15, 23, 42, 0.9);
+  background: rgba(246, 249, 255, 0.72);
+  border-bottom-color: rgba(15, 23, 42, 0.09);
+  color: rgba(15, 23, 42, 0.92);
 }
 
 .menubar-left,
 .menubar-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 11px;
   flex-shrink: 0;
+  min-width: 168px;
   z-index: 2;
+}
+
+.menubar-right {
+  justify-content: flex-end;
 }
 
 .menubar-item {
   font-size: 12.5px;
   letter-spacing: -0.01em;
   opacity: 0.92;
+  white-space: nowrap;
 }
 
 .menubar-app {
@@ -406,29 +413,34 @@ button {
 }
 
 .apple-logo {
-  width: 13px;
-  height: 15px;
+  width: 12.5px;
+  height: 14.5px;
   fill: currentColor;
   display: block;
 }
 
 .status-svg {
-  width: 15px;
-  height: 15px;
+  width: 14.5px;
+  height: 14.5px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
   display: block;
-  opacity: 0.9;
+  opacity: 0.92;
+}
+
+.status-battery {
+  width: 22px;
+  height: 12px;
 }
 
 .menubar-clock {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 560;
   font-variant-numeric: tabular-nums;
-  min-width: 82px;
+  white-space: nowrap;
   text-align: right;
 }
 
@@ -438,16 +450,16 @@ button {
   top: 0;
   left: 50%;
   transform: translateX(-50%) translateY(-100%);
-  width: 168px;
+  width: 146px;
   height: 34px;
   background: #020306;
-  border-bottom-left-radius: 13px;
-  border-bottom-right-radius: 13px;
-  z-index: 25;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  z-index: 26;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
   opacity: 0;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
   pointer-events: none;
@@ -463,76 +475,69 @@ button {
 }
 
 .mac-desktop.has-notch .mac-notch {
+  width: 132px;
   transform: translateX(-50%) translateY(0);
   opacity: 1;
 }
 
-/* Glowline Pill Layer */
-.glowline-pill-bar {
-  position: relative;
-  z-index: 22;
-  display: flex;
+/* Glowline Pills drawn directly inside the free macOS menu bar space */
+.menubar-glowline {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: center;
-  padding: 12px 18px 0;
-  gap: 10px;
-  flex-wrap: wrap;
-  transition: gap 0.25s ease;
-}
-
-.pill-dock-rail {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: 16px;
-  background: rgba(10, 14, 24, 0.54);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-  max-width: 100%;
-  flex-wrap: wrap;
-  transition: background 0.3s ease, border-color 0.3s ease, gap 0.28s ease;
-}
-
-.mac-desktop.is-light .pill-dock-rail {
-  background: rgba(255, 255, 255, 0.66);
-  border-color: rgba(15, 23, 42, 0.1);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  overflow: visible;
+  z-index: 24;
 }
 
 .pill-zone {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.pill-zone-left {
+  justify-content: flex-end;
+}
+
+.pill-zone-right {
+  justify-content: flex-start;
 }
 
 .notch-spacer {
-  width: 0;
+  width: 6px;
+  flex-shrink: 0;
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.35);
-}
-
-.mac-desktop.is-light .notch-spacer {
-  color: rgba(15, 23, 42, 0.4);
+  pointer-events: none;
 }
 
 .mac-desktop.has-notch .notch-spacer {
-  width: 94px;
+  width: 140px;
 }
 
-/* Individual Glowline Pill */
+.mac-desktop.has-notch .menubar-left {
+  gap: 8px;
+  min-width: 148px;
+}
+
+.mac-desktop.has-notch .menubar-right {
+  min-width: 148px;
+}
+
+.mac-desktop.has-notch .pill-zone {
+  gap: 4px;
+}
+
+.mac-desktop.has-notch .gl-pill {
+  padding: 0 6px;
+  font-size: 9px;
+  gap: 3.5px;
+}
+
+/* Individual Glowline Pill (1:1 macOS menu bar height & typography) */
 .gl-pill {
   --pill-accent: var(--emerald);
   --pill-glow: rgba(34, 229, 139, 0.32);
@@ -540,21 +545,24 @@ button {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8.5px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--pill-accent) 62%, transparent);
-  background: rgba(12, 17, 29, 0.88);
-  color: #edf4ff;
-  font-size: 11.5px;
-  font-weight: 650;
+  border: 1px solid color-mix(in srgb, var(--pill-accent) 52%, rgba(255, 255, 255, 0.16));
+  background: rgba(17, 21, 31, 0.86);
+  color: #edf3ff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.03em;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-    0 0 16px -4px var(--pill-glow);
+    0 1px 4px rgba(0, 0, 0, 0.35),
+    0 0 12px -4px var(--pill-glow);
   overflow: hidden;
+  flex-shrink: 0;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 0.2s ease,
               border-color 0.2s ease,
@@ -568,19 +576,19 @@ button {
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 1.25px;
   background: conic-gradient(
     from var(--orbit-angle, 0deg),
     transparent 0deg,
-    transparent 240deg,
-    var(--pill-accent) 300deg,
-    rgba(255, 255, 255, 0.9) 335deg,
+    transparent 245deg,
+    var(--pill-accent) 305deg,
+    rgba(255, 255, 255, 0.85) 338deg,
     transparent 360deg
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  opacity: 0.65;
+  opacity: 0.58;
   pointer-events: none;
   animation: orbitBorder 4.5s linear infinite;
 }
@@ -599,45 +607,45 @@ button {
 .gl-pill::after {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 2px;
-  height: 2px;
+  left: 8px;
+  right: 8px;
+  bottom: 1.5px;
+  height: 1.75px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
     var(--pill-accent) 0%,
     var(--pill-accent) var(--pill-progress),
-    rgba(255, 255, 255, 0.12) var(--pill-progress),
-    rgba(255, 255, 255, 0.12) 100%
+    rgba(255, 255, 255, 0.14) var(--pill-progress),
+    rgba(255, 255, 255, 0.14) 100%
   );
   opacity: 0;
   transition: opacity 0.25s ease;
 }
 
 .gl-pill.has-progress::after {
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .gl-pill:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   box-shadow:
-    0 8px 22px -6px rgba(0, 0, 0, 0.65),
-    0 0 22px -2px var(--pill-glow);
+    0 4px 14px -4px rgba(0, 0, 0, 0.55),
+    0 0 18px -2px var(--pill-glow);
   border-color: var(--pill-accent);
 }
 
 .gl-pill.is-active {
-  transform: translateY(-1px);
+  transform: translateY(0);
   border-color: var(--pill-accent);
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--pill-accent) 32%, transparent),
-    0 0 24px -2px var(--pill-glow);
+    0 0 0 1.5px color-mix(in srgb, var(--pill-accent) 36%, transparent),
+    0 0 18px -2px var(--pill-glow);
 }
 
 .gl-pill-icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   color: var(--pill-accent);
   display: inline-flex;
   align-items: center;
@@ -646,8 +654,8 @@ button {
 }
 
 .gl-pill-icon svg {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: block;
 }
 
@@ -659,12 +667,12 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--pill-accent) 24%, transparent);
   color: var(--pill-accent);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
   margin-left: 1px;
 }
@@ -785,7 +793,7 @@ button {
 .popover-stage {
   position: relative;
   z-index: 24;
-  height: calc(100% - 88px);
+  height: calc(100% - 34px);
   pointer-events: none;
 }
 
@@ -2043,16 +2051,27 @@ body.record-mode .desktop-prompt {
 }
 
 /* Responsive */
+@media (max-width: 1120px) {
+  .menubar-left, .menubar-right { min-width: 0; }
+  .menubar-left .menubar-item:nth-child(n+4) { display: none; }
+  .gl-pill { padding: 0 7px; font-size: 9.5px; gap: 4px; }
+  .pill-zone { gap: 4px; }
+}
+
 @media (max-width: 960px) {
   .grid-3 { grid-template-columns: 1fr; }
   .grid-2 { grid-template-columns: 1fr; }
   .companion-card { grid-template-columns: 1fr; }
   .nav-links { display: none; }
+  .menubar-left .menubar-item:nth-child(n+3) { display: none; }
+  #pill-cpu, #pill-build { display: none; }
 }
 
 @media (max-width: 680px) {
-  .mac-desktop { height: 560px; }
-  .menubar-left .menubar-item:nth-child(n+4) { display: none; }
+  .mac-desktop { height: 520px; }
+  .menubar-left .menubar-item:nth-child(n+2) { display: none; }
+  .menubar-right .status-svg { display: none; }
+  #pill-focus { display: none; }
   .sim-toolbar { padding: 12px; }
   .pop-tiles { grid-template-columns: repeat(2, 1fr); }
 }
