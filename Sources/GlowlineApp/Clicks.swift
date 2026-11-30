@@ -238,7 +238,7 @@ extension Controller {
     }
 
     func waterChoices() -> [Double] {
-        let us = Locale.current.measurementSystem == .us
+        let us = WaterUnit.current.resolved() == .us
         let fixed = us ? [8 * WaterAmount.ounce, 16 * WaterAmount.ounce] : [250.0, 500.0]
         var out: [Double] = []
         for ml in [waterGlass] + fixed where !out.contains(where: { abs($0 - ml) < 1 }) { out.append(ml) }

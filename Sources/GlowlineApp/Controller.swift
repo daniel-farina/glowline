@@ -158,6 +158,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        WaterUnit.load(settings.d)
         let path = Paths.socket
         if UnixSocket.request(path, [Command.status.line]) != nil {
             FileHandle.standardError.write(Data("Glowline is already running\n".utf8))

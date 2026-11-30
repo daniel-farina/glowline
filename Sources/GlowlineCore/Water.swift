@@ -22,7 +22,7 @@ public struct WaterPreset: Codable, Equatable, Identifiable, Sendable {
         return "waterbottle.fill"
     }
 
-    public static func defaults(locale: Locale = .current) -> [WaterPreset] {
+    public static func defaults(locale: Locale = WaterUnit.locale()) -> [WaterPreset] {
         if locale.measurementSystem == .us {
             return [
                 WaterPreset(id: "sip", label: "Sip", milliliters: 118.3, symbol: "drop"),
@@ -131,7 +131,7 @@ public enum WaterAmount {
         return rounded == rounded.rounded() ? "\(Int(rounded)) ml" : "\(rounded) ml"
     }
 
-    public static func short(_ milliliters: Double, locale: Locale = .current) -> String {
+    public static func short(_ milliliters: Double, locale: Locale = WaterUnit.locale()) -> String {
         if locale.measurementSystem == .us {
             let oz = milliliters / ounce
             if oz <= 0 { return "0 oz" }

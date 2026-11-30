@@ -210,7 +210,7 @@ final class HistoryKeeper: ObservableObject {
             return nil
         }
         if p.source == HealthStatus.source, var h = phone[metric], h.hasData {
-            let display = HistoryDisplay.of(metric: metric, unit: h.unit)
+            let display = HistoryDisplay.of(metric: metric, unit: h.unit, locale: metric == WaterAmount.metric ? WaterUnit.locale() : .current)
             if h.style == .sum, metric != HealthMetric.workouts.rawValue, let v = p.value, display.scale > 0 {
                 let i = h.index(of: now)
                 if i >= 0 && i < MetricHistory.dayLimit {

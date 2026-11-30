@@ -31,6 +31,8 @@ final class WaterState: ObservableObject {
     var onLog: (Double) -> String?
     var onUndo: () -> (ok: Bool, message: String)
     var onChart: () -> Void
+    var onUnit: (() -> [WaterPreset])?
+    @Published var unit = WaterUnit.current
     var onSizeChange: (() -> Void)?
 
     private var clearNotice: DispatchWorkItem?
@@ -62,13 +64,20 @@ final class WaterState: ObservableObject {
         goal > 0 && total >= goal
     }
 
-    func totalLabel(locale: Locale = .current) -> String {
+    func totalLabel(locale: Locale = WaterUnit.locale()) -> String {
         if locale.measurementSystem == .us {
             let cur = Int((total / WaterAmount.ounce).rounded())
             let target = Int((goal / WaterAmount.ounce).rounded())
             return "\(cur) / \(target) fl oz"
         }
         return String(format: "%.1f L / %.1f L", total / 1000, goal / 1000)
+    }
+
+    func switchUnit() {
+        WaterUnit.current = WaterUnit.current.flipped
+        unit = WaterUnit.current
+        if let fresh = onUnit?() { presets = fresh }
+        onSizeChange?()
     }
 
     func logAmount(_ milliliters: Double) {
@@ -230,6 +239,10 @@ struct WaterPopoverView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+            Button(state.unit.short) { state.switchUnit() }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .help(state.unit.resolved() == .us ? "Showing fluid ounces. Click for liters." : "Showing liters. Click for fluid ounces.")
             Text("\(state.percent)%")
                 .font(.system(size: 11, weight: .semibold))
                 .monospacedDigit()
@@ -502,6 +515,12 @@ extension Controller {
                 self.showChart(live)
             }
         )
+        state.onUnit = { [weak self] in
+            guard let self else { return [] }
+            self.settings.d.set(WaterUnit.current.rawValue, forKey: WaterUnit.key)
+            self.health?.refreshUnits()
+            return self.waterPresets
+        }
         WaterWindow.shared.toggle(state: state, anchor: anchor)
     }
 
