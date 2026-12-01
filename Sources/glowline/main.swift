@@ -9,7 +9,7 @@ glowline: drive the Glowline strip and pills
   glowline pill add --id ID --text TEXT [--kind KIND] [--zone ZONE] [--ttl SECONDS] [--open URL] [--source NAME]
       kinds: \(Kind.allCases.map(\.rawValue).joined(separator: ", "))
       zones: \(Zone.allCases.map(\.rawValue).joined(separator: ", "))
-  glowline pill add --id ID --value NUMBER [--metric NAME] [--unit UNIT] [--label LABEL] [--icon ICON] [--goal NUMBER] [--text TEXT] ...
+  glowline pill add --id ID --value NUMBER [--metric NAME] [--unit UNIT] [--label LABEL] [--icon ICON] [--goal NUMBER] [--nature quantity|gauge|state] [--states A,B,C] [--text TEXT] ...
       a measured pill: rules can judge its value, and the text is made from the value when left out
   glowline pill rm --id ID [--source NAME]
   glowline clear [--source NAME]
@@ -17,16 +17,17 @@ glowline: drive the Glowline strip and pills
       a short message that leaves by itself after 10 seconds; the default source is "notify"
   glowline sources
   glowline sources enable NAME | disable NAME
-      built in: sitting, calendar, health, phone, battery, system, network, focus, clock, weather
+      built in: sitting, calendar, health, phone, battery, system, network, focus, clock, weather, plugins
   glowline focus start [MINUTES] | break [MINUTES] | pause | resume | cancel
       a focus countdown in the center of the bar; 25 minutes of focus and 5 of break unless given
   glowline clock list | add ZONE | rm ZONE | clear | --twelve-hour on|off
       ZONE is a name like Asia/Tokyo, or LABEL=Asia/Tokyo
   glowline weather --city NAME | --lat N --lon N | --fahrenheit on|off | off
       weather comes from Open-Meteo for the place you give; nothing is fetched until a place is set
-  glowline water AMOUNT | undo | glass ML
-      logs water: 250, 250ml, 0.5l, 8oz, "1 glass". Shown on the bar at once and written to Apple Health by the iPhone app.
+  glowline water AMOUNT | undo | glass ML | presets [set LIST | reset]
+      logs water: 250, 250ml, 0.5l, 1.5l, 8oz, sip, bottle, "1 glass". Shown on the bar at once and written to Apple Health by the iPhone app.
       undo removes the last entry while the iPhone has not written it yet; glass sets the size of a glass (250 ml unless changed)
+      presets lists or updates the quick-log buttons (e.g. 100,250,500,1000,1500 or Sip=100ml,Cup=250ml,Bottle=1.5l)
   glowline pills list
   glowline pills enable SOURCE/ID
   glowline pills disable SOURCE/ID
@@ -44,6 +45,12 @@ glowline: drive the Glowline strip and pills
       the history kept on this Mac for charts; values are never printed
   glowline styles
       lists the strip and pill styles you can choose in Settings, Animations
+  glowline theme list | apply ID
+      lists or applies a curated strip and pill theme preset
+  glowline profile export FILE [--name NAME] | import FILE
+      exports or imports rules, animations and layout as a shareable JSON profile
+  glowline doctor
+      checks daemon connectivity, config files, plugins and health bridge status
   glowline status
   glowline demo
   glowline send '<json>'
@@ -151,10 +158,14 @@ case "pill":
             return v
         }
         let value = number("value")
+        let nature: Nature? = flags["nature"].map { pick($0, "nature") }
+        let states: [String]? = flags["states"].map {
+            $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }.flatMap { $0.isEmpty ? nil : $0 }
         if value == nil && (flags["text"] ?? "").isEmpty { fail("a pill needs --text or --value") }
         send(.data(DataPill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: flags["text"],
                             zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"], metric: flags["metric"], value: value,
-                            unit: flags["unit"], label: flags["label"], icon: flags["icon"], goal: number("goal"))))
+                            unit: flags["unit"], label: flags["label"], icon: flags["icon"], goal: number("goal"), nature: nature, states: states)))
     case "add":
         send(.pill(source: source, id: need("id"), kind: pick(flags["kind"] ?? "info", "kind"), text: need("text"),
                    zone: pick(flags["zone"] ?? "center", "zone"), ttl: ttl(), open: flags["open"]))
@@ -244,6 +255,44 @@ case "water":
         print("Removing the last entry (\(WaterAmount.describe(o["undoing"] as? Double ?? 0))).")
         break
     }
+    if words[1] == "presets" {
+        if words.count == 2 {
+            let status = ask(Command.status.line)
+            let raw = (status["water"] as? [String: Any])?["presets"] as? [[String: Any]]
+            let presets: [WaterPreset]
+            if let raw, !raw.isEmpty {
+                presets = raw.enumerated().compactMap { i, d in
+                    guard let label = d["label"] as? String, let ml = d["ml"] as? Double else { return nil }
+                    let id = d["id"] as? String ?? "preset-\(i)"
+                    let sym = d["symbol"] as? String ?? WaterPreset.symbol(for: ml)
+                    return WaterPreset(id: id, label: label, milliliters: ml, symbol: sym)
+                }
+            } else {
+                presets = WaterPreset.defaults()
+            }
+            for (i, p) in presets.enumerated() {
+                print("\(i + 1). \(p.label.padding(toLength: 14, withPad: " ", startingAt: 0))  \(WaterAmount.short(p.milliliters))")
+            }
+            break
+        }
+        if words.count == 3, words[2] == "reset" {
+            send(Control.config(key: Control.Key.waterPresets.rawValue, value: .none).line)
+            print("Water presets reset to defaults.")
+            break
+        }
+        if words.count >= 4, words[2] == "set" {
+            let spec = words.dropFirst(3).joined(separator: " ")
+            guard let parsed = WaterPreset.parseList(spec) else {
+                fail("cannot read \"\(spec)\" as water presets. Try 100,250,500,1000,1500 or Sip=100ml,Cup=250ml,Bottle=1.5l")
+            }
+            let line = Control.config(key: Control.Key.waterPresets.rawValue, value: .text(spec)).line
+            do { _ = try Control.parse(line) } catch { fail("\(error)") }
+            send(line)
+            print("Water presets: " + parsed.map { "\($0.label) (\(WaterAmount.short($0.milliliters)))" }.joined(separator: ", ") + ".")
+            break
+        }
+        fail(usage)
+    }
     if words[1] == "glass" {
         guard words.count == 3, let ml = WaterAmount.parse(words[2]), ml >= WaterAmount.minGlass, ml <= WaterAmount.maxGlass else {
             fail("glass takes a size between \(Int(WaterAmount.minGlass)) and \(Int(WaterAmount.maxGlass)) ml, such as 300 or 10oz")
@@ -288,6 +337,116 @@ case "weather":
     if flags["city"] != nil || flags["lat"] != nil { send(Control.source(id: "weather", on: true).line) }
 case "styles":
     print(stylesText())
+case "theme":
+    guard words.count >= 2 else { fail(usage) }
+    switch words[1] {
+    case "list":
+        guard words.count == 2 else { fail(usage) }
+        for theme in Themes.all {
+            print("\(theme.id.padding(toLength: 14, withPad: " ", startingAt: 0))  \(theme.name.padding(toLength: 14, withPad: " ", startingAt: 0))  \(theme.summary)")
+        }
+    case "apply":
+        guard words.count == 3 else { fail(usage) }
+        guard let theme = Themes.find(words[2]) else {
+            let valid = Themes.all.map(\.id).joined(separator: ", ")
+            fail("unknown theme \"\(words[2])\", expected one of: \(valid)")
+        }
+        guard theme.looks.save() else { fail("cannot write \(Looks.path)") }
+        print("Applied theme \(theme.name) (\(theme.id)) to \(Looks.path)")
+    default:
+        fail(usage)
+    }
+case "profile":
+    guard words.count == 3 else { fail(usage) }
+    let targetPath = words[2]
+    switch words[1] {
+    case "export":
+        let name = flags["name"] ?? "Glowline Profile"
+        let profile = GlowlineProfile.capture(name: name)
+        let url = URL(fileURLWithPath: targetPath)
+        do {
+            let dir = url.deletingLastPathComponent().path
+            if !dir.isEmpty {
+                try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            }
+            try profile.json().write(to: url, options: [.atomic])
+            print("Exported profile \"\(profile.name)\" to \(targetPath)")
+        } catch {
+            fail("cannot write \(targetPath): \(error.localizedDescription)")
+        }
+    case "import":
+        guard let data = FileManager.default.contents(atPath: targetPath) else {
+            fail("cannot read \(targetPath)")
+        }
+        do {
+            let profile = try GlowlineProfile.parse(data)
+            try profile.apply()
+            print("Imported profile \"\(profile.name)\" (\(profile.rules.rules.count) rules)")
+        } catch {
+            fail("\(error)")
+        }
+    default:
+        fail(usage)
+    }
+case "doctor":
+    guard words.count == 1 else { fail(usage) }
+    let fm = FileManager.default
+    let statusReply = UnixSocket.request(Paths.socket, [Command.status.line])
+        .flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    let running = statusReply?["ok"] as? Bool == true
+    print("daemon:          \(running ? "running" : "not running") (\(Paths.socket))")
+    if let daemonVersion = statusReply?["version"] as? String {
+        print("version:         cli \(version), daemon \(daemonVersion)")
+    } else {
+        print("version:         cli \(version)")
+    }
+    if let rulesData = fm.contents(atPath: Paths.rules) {
+        do {
+            let set = try RuleSet.parse(rulesData)
+            print("rules.json:      ok (\(set.rules.count) rules, \(set.sources.count) source overrides)")
+        } catch {
+            print("rules.json:      invalid (\(error))")
+        }
+    } else {
+        print("rules.json:      not created yet (using defaults)")
+    }
+    if let animData = fm.contents(atPath: Looks.path) {
+        let parsed = Looks.parse(animData)
+        if parsed.problems.isEmpty {
+            let themeNote = Themes.matching(parsed.looks).map { ", theme \($0.id)" } ?? ""
+            print("animations.json: ok\(themeNote)")
+        } else {
+            print("animations.json: \(parsed.problems.count) problem(s): \(parsed.problems.joined(separator: "; "))")
+        }
+    } else {
+        print("animations.json: not created yet (using standard theme)")
+    }
+    if let layoutData = fm.contents(atPath: Paths.layout) {
+        if let decoded = try? JSONDecoder().decode(LayoutSettings.self, from: layoutData) {
+            print("layout.json:     ok (displays: \(decoded.displays.rawValue), compact: \(decoded.compact.rawValue))")
+        } else {
+            print("layout.json:     invalid JSON")
+        }
+    } else {
+        print("layout.json:     not created yet (using defaults)")
+    }
+    var isDir: ObjCBool = false
+    let pluginsDirExists = fm.fileExists(atPath: Paths.plugins, isDirectory: &isDir) && isDir.boolValue
+    let discoveredPlugins = PluginSpec.discover(in: Paths.plugins)
+    let pluginsState: String
+    if let p = statusReply?["plugins"] as? [String: Any], let on = p["enabled"] as? Bool {
+        pluginsState = on ? "enabled" : "disabled"
+    } else {
+        pluginsState = "daemon stopped"
+    }
+    print("plugins:         \(pluginsDirExists ? "\(discoveredPlugins.count) executable" : "folder missing") (\(pluginsState), \(Paths.plugins))")
+    if let h = statusReply?["health"] as? [String: Any] {
+        let state = h["state"] as? String ?? "unknown"
+        let detail = h["detail"] as? String ?? ""
+        print("health bridge:   \(state)\(detail.isEmpty ? "" : " - \(detail)")")
+    } else {
+        print("health bridge:   unavailable (daemon not running)")
+    }
 case "icons":
     if let pick = flags["set"] {
         let line = Control.config(key: Control.Key.iconSet.rawValue, value: .text(pick)).line

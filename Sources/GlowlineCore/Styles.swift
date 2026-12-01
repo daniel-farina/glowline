@@ -64,11 +64,15 @@ public enum PillStyles {
         StyleInfo("neon", "Neon outline", "Dark capsule with a glowing colored border"),
         StyleInfo("solid", "Solid", "Capsule filled with the color, dark text"),
         StyleInfo("glass", "Glass", "Translucent capsule with a soft highlight"),
+        StyleInfo("aurora", "Aurora", "Dark capsule with a soft iridescent shifting dual-color border glow"),
+        StyleInfo("frosted", "Frosted", "Adaptive translucent capsule with crisp hairline border and subtle depth"),
+        StyleInfo("accent", "Accent", "Tinted glass capsule with soft translucent opacity and crisp top highlight"),
         StyleInfo("minimal", "Minimal", "Text and dot only, no capsule"),
         StyleInfo("terminal", "Terminal", "Square brackets around the text, no capsule"),
     ]
 
-    public static func known(_ id: String) -> Bool { all.contains { $0.id == id } }
+    public static func info(_ id: String) -> StyleInfo? { all.first { $0.id == id } }
+    public static func known(_ id: String) -> Bool { info(id) != nil }
 }
 
 public enum Attention: String, CaseIterable, Sendable {
@@ -77,6 +81,26 @@ public enum Attention: String, CaseIterable, Sendable {
 
 public enum Entrance: String, CaseIterable, Sendable {
     case drop, slide, pop, fade
+}
+
+public enum BorderMotion: String, CaseIterable, Sendable {
+    case none, orbit, breathe, shimmer, rainbow
+}
+
+public enum IconMotion: String, CaseIterable, Sendable {
+    case none, pulse, bounce, spin, wiggle
+}
+
+public enum PillProgress {
+    public static func fraction(value: Double?, goal: Double?) -> Double? {
+        guard let value, let goal, value.isFinite, goal.isFinite, goal > 0 else { return nil }
+        return min(max(value / goal, 0), 1)
+    }
+
+    public static func reached(value: Double?, goal: Double?) -> Bool {
+        guard let value, let goal, value.isFinite, goal.isFinite, goal > 0 else { return false }
+        return value >= goal
+    }
 }
 
 public struct HexColor: Equatable, Sendable {

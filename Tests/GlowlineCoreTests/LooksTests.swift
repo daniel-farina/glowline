@@ -120,4 +120,83 @@ final class LooksTests: XCTestCase {
         q.note(##"{"op":"strip","source":"ci","effect":"idle"}"##)
         XCTAssertTrue(q.isEmpty)
     }
+
+    func testNewPillStylesAndMotions() {
+        for id in ["aurora", "frosted", "accent"] {
+            XCTAssertTrue(PillStyles.known(id), id)
+            XCTAssertNotNil(PillStyles.info(id), id)
+        }
+        XCTAssertEqual(BorderMotion.allCases.map(\.rawValue), ["none", "orbit", "breathe", "shimmer", "rainbow"])
+        XCTAssertEqual(IconMotion.allCases.map(\.rawValue), ["none", "pulse", "bounce", "spin", "wiggle"])
+    }
+
+    func testStandardBorderAndIconDefaults() {
+        let l = Looks.standard
+        XCTAssertEqual(l.pill(.info).border, .none)
+        XCTAssertEqual(l.pill(.info).icon, .none)
+        XCTAssertEqual(l.pill(.done).border, .none)
+        XCTAssertEqual(l.pill(.done).icon, .bounce)
+        XCTAssertEqual(l.pill(.working).border, .orbit)
+        XCTAssertEqual(l.pill(.working).icon, .pulse)
+        XCTAssertEqual(l.pill(.magenta).border, .orbit)
+        XCTAssertEqual(l.pill(.violet).border, .orbit)
+        XCTAssertEqual(l.pill(.needs).border, .breathe)
+        XCTAssertEqual(l.pill(.needs).icon, .pulse)
+        XCTAssertEqual(l.pill(.blocked).border, .breathe)
+        XCTAssertEqual(l.pill(.blocked).icon, .wiggle)
+        XCTAssertEqual(l.pill(.critical).border, .orbit)
+        XCTAssertEqual(l.pill(.critical).icon, .wiggle)
+    }
+
+    func testBackwardCompatibleJsonWithoutBorderOrIcon() {
+        let legacy = ##"{"pills":{"working":{"style":"glass","attention":"pulse","entrance":"slide"},"done":{"style":"solid","attention":"none","entrance":"fade"}}}"##
+        let parsed = Looks.parse(Data(legacy.utf8))
+        XCTAssertTrue(parsed.problems.isEmpty)
+        XCTAssertEqual(parsed.looks.pill(.working).style, "glass")
+        XCTAssertEqual(parsed.looks.pill(.working).attention, .pulse)
+        XCTAssertEqual(parsed.looks.pill(.working).entrance, .slide)
+        XCTAssertEqual(parsed.looks.pill(.working).border, Looks.standard(.working).border)
+        XCTAssertEqual(parsed.looks.pill(.working).icon, Looks.standard(.working).icon)
+        XCTAssertEqual(parsed.looks.pill(.done).style, "solid")
+        XCTAssertEqual(parsed.looks.pill(.done).border, Looks.standard(.done).border)
+        XCTAssertEqual(parsed.looks.pill(.done).icon, Looks.standard(.done).icon)
+    }
+
+    func testBorderAndIconRoundTripAndValidation() {
+        var l = Looks.standard
+        l.pills[.working] = PillLook(style: "aurora", attention: .none, entrance: .pop, border: .rainbow, icon: .spin)
+        l.pills[.info] = PillLook(style: "frosted", attention: .none, entrance: .fade, border: .shimmer, icon: .bounce)
+        l.pills[.needs] = PillLook(style: "accent", attention: .pulse, entrance: .slide, border: .breathe, icon: .wiggle)
+        let back = Looks.parse(l.data)
+        XCTAssertTrue(back.problems.isEmpty)
+        XCTAssertEqual(back.looks, l)
+
+        let bad = ##"{"pills":{"working":{"style":"aurora","border":"warp","icon":"flip"}}}"##
+        let parsed = Looks.parse(Data(bad.utf8))
+        XCTAssertEqual(parsed.looks.pill(.working).style, "aurora")
+        XCTAssertEqual(parsed.looks.pill(.working).border, Looks.standard(.working).border)
+        XCTAssertEqual(parsed.looks.pill(.working).icon, Looks.standard(.working).icon)
+        XCTAssertEqual(parsed.problems.count, 2)
+    }
+
+    func testPillProgressFractionAndReachedEdgeCases() {
+        XCTAssertNil(PillProgress.fraction(value: nil, goal: 100))
+        XCTAssertNil(PillProgress.fraction(value: 50, goal: nil))
+        XCTAssertNil(PillProgress.fraction(value: 50, goal: 0))
+        XCTAssertNil(PillProgress.fraction(value: 50, goal: -10))
+        XCTAssertNil(PillProgress.fraction(value: .nan, goal: 100))
+        XCTAssertNil(PillProgress.fraction(value: .infinity, goal: 100))
+        XCTAssertNil(PillProgress.fraction(value: 50, goal: .infinity))
+        XCTAssertEqual(PillProgress.fraction(value: -20, goal: 100), 0)
+        XCTAssertEqual(PillProgress.fraction(value: 0, goal: 100), 0)
+        XCTAssertEqual(PillProgress.fraction(value: 50, goal: 100), 0.5)
+        XCTAssertEqual(PillProgress.fraction(value: 100, goal: 100), 1.0)
+        XCTAssertEqual(PillProgress.fraction(value: 180, goal: 100), 1.0)
+
+        XCTAssertFalse(PillProgress.reached(value: nil, goal: 100))
+        XCTAssertFalse(PillProgress.reached(value: 50, goal: 0))
+        XCTAssertFalse(PillProgress.reached(value: 99.9, goal: 100))
+        XCTAssertTrue(PillProgress.reached(value: 100, goal: 100))
+        XCTAssertTrue(PillProgress.reached(value: 125, goal: 100))
+    }
 }

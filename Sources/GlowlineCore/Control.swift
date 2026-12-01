@@ -26,7 +26,7 @@ public enum Control: Equatable, Sendable {
     public static let maxMinutes = 24.0 * 60
 
     public enum Key: String, CaseIterable, Sendable {
-        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, waterGlass, iconSet
+        case clockZones, clockTwelveHour, weatherCity, weatherLatitude, weatherLongitude, weatherFahrenheit, waterGlass, waterPresets, iconSet
     }
 
     public static func parse(_ line: String) throws -> Control? {
@@ -106,6 +106,22 @@ public enum Control: Equatable, Sendable {
                     throw ParseError("waterGlass must be between \(Int(WaterAmount.minGlass)) and \(Int(WaterAmount.maxGlass)) ml")
                 }
                 return .config(key: name, value: .number(n))
+            case .waterPresets:
+                if let list = v as? [String] {
+                    let clean = list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    if clean.isEmpty { return .config(key: name, value: .none) }
+                    guard WaterPreset.parseList(clean.joined(separator: ",")) != nil else {
+                        throw ParseError("waterPresets must be amounts like 100,250,500 or Name=Amount like Sip=100ml,Bottle=500ml")
+                    }
+                    return .config(key: name, value: .list(clean))
+                }
+                guard let s = v as? String else { throw ParseError("waterPresets must be text or a list of strings") }
+                let trimmed = s.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty { return .config(key: name, value: .none) }
+                guard WaterPreset.parseList(trimmed) != nil else {
+                    throw ParseError("waterPresets must be amounts like 100,250,500 or Name=Amount like Sip=100ml,Bottle=500ml")
+                }
+                return .config(key: name, value: .text(trimmed))
             case .weatherLatitude, .weatherLongitude:
                 let n = try number(v, name)
                 let limit = key == .weatherLatitude ? 90.0 : 180.0

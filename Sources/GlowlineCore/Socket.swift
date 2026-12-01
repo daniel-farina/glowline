@@ -19,6 +19,14 @@ public enum Paths {
     public static var rules: String {
         (home as NSString).appendingPathComponent("rules.json")
     }
+
+    public static var layout: String {
+        (home as NSString).appendingPathComponent("layout.json")
+    }
+
+    public static var plugins: String {
+        (home as NSString).appendingPathComponent("plugins")
+    }
 }
 
 public enum UnixSocket {

@@ -22,6 +22,13 @@ final class Bar {
         for b in live.allObjects { b.preview(kind, seconds: seconds) }
     }
 
+    static func hover(key: String, on: Bool, from view: NSView? = nil) {
+        for b in live.allObjects {
+            if on, let view, b.hits[key]?.hit !== view { continue }
+            b.setHover(key: key, on: on)
+        }
+    }
+
     let window: NSPanel
     let root: CALayer
     let stripHost = CALayer()
@@ -32,6 +39,7 @@ final class Bar {
     let scale: CGFloat
     var shown: [String: (sig: String, layer: CALayer)] = [:]
     var hits: [String: HitPanel] = [:]
+    var hovered: Set<String> = []
     private var lastStrip: (effect: Effect, reduced: Bool, extra: CGFloat)?
     private var lastPills: (pills: [Pill], reduced: Bool)?
     private var segmentSig = ""
@@ -122,6 +130,17 @@ final class Bar {
 
     func pill(_ p: Pill, _ h: CGFloat, reduced: Bool, form: PillForm = .full) -> CALayer {
         PillPainter(scale: scale).make(p, form: form, icons: Bar.iconSet(), height: h, look: LooksStore.shared.pill(p.kind), reduced: reduced)
+    }
+
+    func setHover(key: String, on: Bool) {
+        if on {
+            hovered.insert(key)
+        } else {
+            hovered.remove(key)
+        }
+        guard let entry = shown[key] else { return }
+        let reduced = lastPills?.reduced ?? lastStrip?.reduced ?? false
+        PillPainter.applyHover(entry.layer, on: on, reduced: reduced)
     }
 
     func pills(_ all: [Pill], reduced: Bool) {

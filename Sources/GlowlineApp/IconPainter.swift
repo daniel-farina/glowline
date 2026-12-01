@@ -91,4 +91,22 @@ enum IconPainter {
         }
         return nil
     }
+
+    static func symbolName(_ spec: IconSpec?) -> String? {
+        guard case let .symbol(names, _)? = spec else { return nil }
+        return names.first { exists($0) }
+    }
+
+    static func menuImage(_ spec: IconSpec?, size: CGFloat = 13) -> NSImage? {
+        guard let name = symbolName(spec) else { return nil }
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .medium))
+        img?.isTemplate = true
+        return img
+    }
+
+    static func menuSymbol(_ name: String, size: CGFloat = 13) -> NSImage? {
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .medium))
+        img?.isTemplate = true
+        return img
+    }
 }

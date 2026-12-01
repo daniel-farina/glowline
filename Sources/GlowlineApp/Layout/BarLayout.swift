@@ -106,16 +106,32 @@ extension Bar {
         for item in drawn {
             let p = item.pill
             let y = item.row == 0 ? top : H - bar - h - 4
-            let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(icons.rawValue)|\(p.display(as: item.form, icons: icons).signature)"
+            let prog = PillProgress.fraction(value: p.value, goal: p.goal).map { String(Int(($0 * 1000).rounded())) } ?? ""
+            let sig = "\(rev)|\(p.kind.rawValue)|\(p.zone.rawValue)|\(reduced)|\(item.form.rawValue)|\(icons.rawValue)|\(p.display(as: item.form, icons: icons).signature)|\(prog)"
             let old = shown[p.key]
             let l = old?.sig == sig ? old!.layer : layer(p, item.form)
+            let oldPos = old.map { $0.layer.presentation()?.position ?? $0.layer.position }
             if old != nil && old?.sig != sig { old?.layer.removeFromSuperlayer() }
             shown[p.key] = (sig, l)
             keep.insert(p.key)
             let at = CGPoint(x: (item.x * scale).rounded() / scale, y: (y * scale).rounded() / scale)
             areas.append((p, NSRect(x: at.x, y: at.y, width: l.bounds.width, height: h)))
             if old?.sig == sig {
-                l.position = at
+                if l.position != at {
+                    let from = l.presentation()?.position ?? l.position
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    l.position = at
+                    CATransaction.commit()
+                    if !reduced {
+                        let move = CABasicAnimation(keyPath: "position")
+                        move.fromValue = NSValue(point: from)
+                        move.toValue = NSValue(point: at)
+                        move.duration = 0.22
+                        move.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        l.add(move, forKey: "glide")
+                    }
+                }
                 continue
             }
             CATransaction.begin()
@@ -123,12 +139,27 @@ extension Bar {
             l.position = at
             CATransaction.commit()
             pillHost.addSublayer(l)
+            if old != nil {
+                let isHovered = hovered.contains(p.key)
+                if isHovered { PillPainter.applyHover(l, on: true, reduced: reduced, animated: false) }
+                if !reduced, let from = oldPos, from != at {
+                    let move = CABasicAnimation(keyPath: "position")
+                    move.fromValue = NSValue(point: from)
+                    move.toValue = NSValue(point: at)
+                    move.duration = 0.22
+                    move.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    l.add(move, forKey: "glide")
+                }
+                PillPainter.pop(l, hovered: isHovered, reduced: reduced)
+                continue
+            }
             let begin = CACurrentMediaTime() + Double(fresh) * 0.07
             fresh += 1
             PillPainter.enter(l, LooksStore.shared.pill(p.kind).entrance, at: at, begin: begin, reduced: reduced)
         }
         for (key, entry) in shown where !keep.contains(key) {
             shown[key] = nil
+            hovered.remove(key)
             let gone = entry.layer
             CATransaction.begin()
             CATransaction.setCompletionBlock { gone.removeFromSuperlayer() }

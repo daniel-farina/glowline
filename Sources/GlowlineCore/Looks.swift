@@ -37,15 +37,19 @@ public struct PillLook: Equatable, Sendable {
     public var style: String
     public var attention: Attention
     public var entrance: Entrance
+    public var border: BorderMotion
+    public var icon: IconMotion
 
-    public init(style: String = "neon", attention: Attention = .none, entrance: Entrance = .drop) {
+    public init(style: String = "neon", attention: Attention = .none, entrance: Entrance = .drop, border: BorderMotion = .none, icon: IconMotion = .none) {
         self.style = style
         self.attention = attention
         self.entrance = entrance
+        self.border = border
+        self.icon = icon
     }
 
     var json: [String: Any] {
-        ["style": style, "attention": attention.rawValue, "entrance": entrance.rawValue]
+        ["style": style, "attention": attention.rawValue, "entrance": entrance.rawValue, "border": border.rawValue, "icon": icon.rawValue]
     }
 }
 
@@ -84,10 +88,13 @@ public struct Looks: Equatable, Sendable {
 
     public static func standard(_ kind: Kind) -> PillLook {
         switch kind {
-        case .working, .magenta, .violet: return PillLook(attention: .shimmer)
-        case .needs: return PillLook(attention: .pulse)
-        case .critical: return PillLook(attention: .alarm)
-        case .blocked, .done, .info: return PillLook()
+        case .working: return PillLook(attention: .shimmer, border: .orbit, icon: .pulse)
+        case .magenta, .violet: return PillLook(attention: .shimmer, border: .orbit)
+        case .needs: return PillLook(attention: .pulse, border: .breathe, icon: .pulse)
+        case .blocked: return PillLook(border: .breathe, icon: .wiggle)
+        case .critical: return PillLook(attention: .alarm, border: .orbit, icon: .wiggle)
+        case .done: return PillLook(border: .none, icon: .bounce)
+        case .info: return PillLook()
         }
     }
 
@@ -157,6 +164,12 @@ public struct Looks: Equatable, Sendable {
             }
             if let e = s["entrance"] as? String {
                 if let v = Entrance(rawValue: e) { look.entrance = v } else { problems.append("unknown entrance \"\(e)\" for \(key)") }
+            }
+            if let b = s["border"] as? String {
+                if let v = BorderMotion(rawValue: b) { look.border = v } else { problems.append("unknown border \"\(b)\" for \(key)") }
+            }
+            if let i = s["icon"] as? String {
+                if let v = IconMotion(rawValue: i) { look.icon = v } else { problems.append("unknown icon \"\(i)\" for \(key)") }
             }
             out.pills[kind] = look
         }

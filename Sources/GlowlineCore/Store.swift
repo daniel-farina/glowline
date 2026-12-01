@@ -18,6 +18,12 @@ public struct Pill: Equatable {
     public var body: String
     public var pinned: PillForm?
     public var chosen: String?
+    public var nature: Nature?
+    public var states: [String]?
+
+    public var stateName: String? {
+        Metric.stateName(nature: nature, value: value, states: states)
+    }
 
     public static let iconSlot = "\u{1f}icon"
 
@@ -100,6 +106,8 @@ public final class Store {
                          expires: life.map { now.addingTimeInterval($0) }, metric: d.metric, value: d.value, unit: d.unit, label: d.label,
                          icon: d.icon, goal: d.goal)
             p.body = body
+            p.nature = d.nature
+            p.states = d.states
             if let i = pills.firstIndex(where: { $0.key == p.key }) {
                 pills[i] = p
             } else {
@@ -149,6 +157,8 @@ public final class Store {
             if let v = p.label { o["label"] = v }
             if let v = p.icon { o["icon"] = v }
             if let v = p.goal { o["goal"] = v }
+            if let v = p.nature { o["nature"] = v.rawValue }
+            if let v = p.stateName { o["state"] = v }
             var entry = sources[p.source] ?? ["effect": Effect.idle.rawValue, "pills": [[String: Any]]()]
             entry["pills"] = ((entry["pills"] as? [[String: Any]]) ?? []) + [o]
             sources[p.source] = entry

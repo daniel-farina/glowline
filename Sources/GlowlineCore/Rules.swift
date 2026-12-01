@@ -18,6 +18,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
     public var contains: String?
     public var regex: String?
     public var metric: String?
+    public var state: String?
     public var below: Double?
     public var above: Double?
     public var atLeast: Double?
@@ -40,7 +41,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
     public static let defaultSeconds: Double = 10
 
     public init(id: String = UUID().uuidString, name: String = "", enabled: Bool = true, owner: String? = nil, source: String = "*", kind: Kind? = nil,
-                contains: String? = nil, regex: String? = nil, metric: String? = nil, below: Double? = nil, above: Double? = nil,
+                contains: String? = nil, regex: String? = nil, metric: String? = nil, state: String? = nil, below: Double? = nil, above: Double? = nil,
                 atLeast: Double? = nil, atMost: Double? = nil, goalPercent: Double? = nil, pace: Pace? = nil, after: String? = nil,
                 before: String? = nil, action: RuleAction = .show, setKind: Kind? = nil, setZone: Zone? = nil, setTtl: Double? = nil,
                 setIcon: String? = nil, setMark: String? = nil, template: String? = nil, effect: Effect? = nil, seconds: Double? = nil,
@@ -54,6 +55,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
         self.contains = contains
         self.regex = regex
         self.metric = metric
+        self.state = state
         self.below = below
         self.above = above
         self.atLeast = atLeast
@@ -75,7 +77,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, enabled, owner, source, kind, contains, regex, metric, below, above, atLeast, atMost, goalPercent, pace, after, before
+        case id, name, enabled, owner, source, kind, contains, regex, metric, state, below, above, atLeast, atMost, goalPercent, pace, after, before
         case action, setKind, setZone, setTtl, setIcon, setMark, template, effect, seconds
         case goesOn = "continue"
     }
@@ -91,6 +93,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
         contains = try c.decodeIfPresent(String.self, forKey: .contains)
         regex = try c.decodeIfPresent(String.self, forKey: .regex)
         metric = try c.decodeIfPresent(String.self, forKey: .metric)
+        state = try c.decodeIfPresent(String.self, forKey: .state)
         below = try c.decodeIfPresent(Double.self, forKey: .below)
         above = try c.decodeIfPresent(Double.self, forKey: .above)
         atLeast = try c.decodeIfPresent(Double.self, forKey: .atLeast)
@@ -122,6 +125,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(contains, forKey: .contains)
         try c.encodeIfPresent(regex, forKey: .regex)
         try c.encodeIfPresent(metric, forKey: .metric)
+        try c.encodeIfPresent(state, forKey: .state)
         try c.encodeIfPresent(below, forKey: .below)
         try c.encodeIfPresent(above, forKey: .above)
         try c.encodeIfPresent(atLeast, forKey: .atLeast)
@@ -145,7 +149,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
     public var restyles: Bool { action == .restyle || action == .escalate }
 
     public var measures: Bool {
-        (metric.map { !$0.isEmpty } ?? false) || below != nil || above != nil || atLeast != nil || atMost != nil || goalPercent != nil || pace != nil
+        (metric.map { !$0.isEmpty } ?? false) || (state.map { !$0.isEmpty } ?? false) || below != nil || above != nil || atLeast != nil || atMost != nil || goalPercent != nil || pace != nil
     }
 
     public var reads: Bool {
@@ -159,6 +163,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
         if let contains, !contains.isEmpty { when.append("contains \"\(contains)\"") }
         if let regex, !regex.isEmpty { when.append("matches /\(regex)/") }
         if let metric, !metric.isEmpty { when.append(metric) }
+        if let state, !state.isEmpty { when.append("is \(state)") }
         if let below { when.append("below \(n(below))") }
         if let above { when.append("above \(n(above))") }
         if let atLeast { when.append("at least \(n(atLeast))") }
@@ -420,6 +425,21 @@ extension RuleSet {
              action: .restyle, setKind: .needs, setMark: "exclamationmark.triangle.fill"),
     ]
 
+    public static let templates: [Rule] = [
+        Rule(id: "template.vpn-disconnected", name: "VPN disconnected alert", source: "network", metric: "vpn", state: "OFF",
+             action: .restyle, setKind: .needs, setMark: "exclamationmark.triangle.fill"),
+        Rule(id: "template.network-offline", name: "Network offline alert", source: "network", metric: "online", state: "OFFLINE",
+             action: .escalate, setKind: .blocked, effect: .blocked, seconds: 8),
+        Rule(id: "template.high-cpu", name: "High CPU warning", source: "system", metric: "cpu", above: 85,
+             action: .restyle, setKind: .needs),
+        Rule(id: "template.low-battery", name: "Low battery alert", source: "battery", metric: "battery", below: 20,
+             action: .escalate, setKind: .blocked, effect: .needs, seconds: 10),
+        Rule(id: "template.thermal-throttling", name: "Thermal throttling warning", source: "system", metric: "thermal", state: "SERIOUS",
+             action: .restyle, setKind: .blocked),
+        Rule(id: "template.memory-pressure", name: "Memory pressure warning", source: "system", metric: "pressure", state: "WARNING",
+             action: .restyle, setKind: .needs),
+    ]
+
     public static let emojiMarks: [String: String] = [
         "example.steps-goal": "\u{2713}",
         "example.steps-low": "\u{2639}\u{FE0F}",
@@ -548,14 +568,16 @@ public struct Facts: Equatable {
     public var metric: String?
     public var value: Double?
     public var goal: Double?
+    public var state: String?
 
-    public init(source: String, kind: String, text: String? = nil, metric: String? = nil, value: Double? = nil, goal: Double? = nil) {
+    public init(source: String, kind: String, text: String? = nil, metric: String? = nil, value: Double? = nil, goal: Double? = nil, state: String? = nil) {
         self.source = source
         self.kind = kind
         self.text = text
         self.metric = metric
         self.value = value
         self.goal = goal
+        self.state = state
     }
 }
 
@@ -615,6 +637,9 @@ public struct Engine {
             guard let text = f.text, let re = regexes[r.id], re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { return false }
         }
         if let m = r.metric, !m.isEmpty, m != f.metric { return false }
+        if let st = r.state, !st.isEmpty {
+            guard let cur = f.state, cur.caseInsensitiveCompare(st) == .orderedSame else { return false }
+        }
         if r.below != nil || r.above != nil || r.atLeast != nil || r.atMost != nil || r.goalPercent != nil || r.pace != nil {
             guard let v = f.value else { return false }
             if let x = r.below, !(v < x) { return false }
@@ -653,11 +678,11 @@ public struct Engine {
     }
 
     static func facts(_ d: DataPill) -> Facts {
-        Facts(source: d.source, kind: d.kind.rawValue, text: d.body, metric: d.metric ?? (d.value != nil ? d.id : nil), value: d.value, goal: d.goal)
+        Facts(source: d.source, kind: d.kind.rawValue, text: d.body, metric: d.metric ?? (d.value != nil ? d.id : nil), value: d.value, goal: d.goal, state: d.stateName)
     }
 
     static func facts(_ p: Pill) -> Facts {
-        Facts(source: p.source, kind: p.kind.rawValue, text: p.body, metric: p.metric ?? (p.value != nil ? p.id : nil), value: p.value, goal: p.goal)
+        Facts(source: p.source, kind: p.kind.rawValue, text: p.body, metric: p.metric ?? (p.value != nil ? p.id : nil), value: p.value, goal: p.goal, state: p.stateName)
     }
 
     func escalation(_ chain: [Rule], source: String) -> [Command] {
@@ -708,7 +733,7 @@ public struct Engine {
             var whole = false
             if let t = styled.compactMap(\.template).first(where: { !$0.isEmpty }) {
                 whole = t.contains("{icon}")
-                body = Metric.fill(t, value: p.value, goal: q.goal, unit: p.unit, label: p.label, icon: whole ? Pill.iconSlot : q.icon, text: p.body)
+                body = Metric.fill(t, value: p.value, goal: q.goal, unit: p.unit, label: p.label, icon: whole ? Pill.iconSlot : q.icon, text: p.body, state: p.stateName)
             }
             q.body = body
             q.pinned = prefs?.form

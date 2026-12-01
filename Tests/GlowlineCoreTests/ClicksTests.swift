@@ -70,4 +70,21 @@ final class ClicksTests: XCTestCase {
         XCTAssertNil(old.pills[0].form)
         XCTAssertNil(old.pills[0].mutedUntil)
     }
+
+    func testLoopbackPostActionsAndPillMeta() {
+        XCTAssertNotNil(Actions.loopbackPostURL("http://127.0.0.1:7878/api/glowline/act?op=approve"))
+        XCTAssertNotNil(Actions.loopbackPostURL("http://localhost:7878/api/glowline/act"))
+        XCTAssertNil(Actions.loopbackPostURL("https://example.com/api"))
+        XCTAssertNil(Actions.loopbackPostURL("http://192.168.1.5:7878/api"))
+        XCTAssertNil(Actions.loopbackPostURL("file:///etc/passwd"))
+
+        let line = #"{"op":"pill","source":"godterm","id":"t42","text":"hyper needs you","label":"hyper","detail":"Allow Bash(npm test)?","ephemeral":true,"actions":[{"title":"Approve","post":"http://127.0.0.1:7878/api/glowline/act?op=approve"},{"title":"RemoteBad","post":"https://evil.com/steal"},{"title":"Open tab","open":"http://127.0.0.1:7878/?tab=t42"}]}"#
+        let m = Actions.parseMeta(line)
+        XCTAssertEqual(m?.key, Pill.key("godterm", "t42"))
+        XCTAssertEqual(m?.detail, "Allow Bash(npm test)?")
+        XCTAssertEqual(m?.ephemeral, true)
+        XCTAssertEqual(m?.actions.map(\.title), ["Approve", "Open tab"])
+        XCTAssertEqual(m?.actions.first?.post, "http://127.0.0.1:7878/api/glowline/act?op=approve")
+        XCTAssertEqual(m?.actions.last?.open, "http://127.0.0.1:7878/?tab=t42")
+    }
 }

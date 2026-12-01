@@ -15,6 +15,8 @@ func stylesText() -> String {
 
     Pill attention: \(Attention.allCases.map(\.rawValue).joined(separator: ", "))
     Pill entrance: \(Entrance.allCases.map(\.rawValue).joined(separator: ", "))
+    Pill border: \(BorderMotion.allCases.map(\.rawValue).joined(separator: ", "))
+    Pill icon: \(IconMotion.allCases.map(\.rawValue).joined(separator: ", "))
 
     Your choices are stored in \(Looks.path)
     """

@@ -30,9 +30,15 @@ struct DashboardView: View {
                     }
                 }
                 if model.health == .noData {
+                    let earlyDay = Calendar.current.component(.hour, from: Date()) < 6
                     Section {
-                        Label("No activity found for today", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                        if earlyDay {
+                            Label("New day, nothing recorded yet", systemImage: "moon.stars")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Label("No activity found for today", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        }
                         Text("If the day has only started, this is normal. If you declined access, iOS does not tell apps, so the numbers stay at zero. Turn the categories on in Settings, under Health, Data Access and Devices, Glowline.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

@@ -85,16 +85,17 @@ public enum SystemReading {
     public static func readings(_ s: SystemState) -> [Reading] {
         var out: [Reading] = []
         if let c = s.cpu {
-            out.append(Reading(id: "cpu", label: "CPU", value: c, text: ReadingFormat.percent(c), unit: "%", icon: "🧠"))
+            out.append(Reading(id: "cpu", label: "CPU", value: c, text: ReadingFormat.percent(c), unit: "%", icon: "🧠", nature: .gauge))
         }
         if let m = s.memoryUsed {
             let icon = s.pressure == .normal ? "💾" : "⚠️"
-            out.append(Reading(id: "memory", label: "MEM", value: m, text: ReadingFormat.percent(m), unit: "%", icon: icon))
+            out.append(Reading(id: "memory", label: "MEM", value: m, text: ReadingFormat.percent(m), unit: "%", icon: icon, nature: .gauge))
         }
         let level: Double = s.pressure == .critical ? 2 : (s.pressure == .warning ? 1 : 0)
-        out.append(Reading(id: "pressure", label: "MEM PRESSURE", value: level, text: s.pressure.rawValue.uppercased(), icon: level == 0 ? "🟢" : (level == 1 ? "🟠" : "🔴")))
+        out.append(Reading(id: "pressure", label: "MEM PRESSURE", value: level, text: s.pressure.rawValue.uppercased(), icon: level == 0 ? "🟢" : (level == 1 ? "🟠" : "🔴"),
+                           nature: .state, states: ["NORMAL", "WARNING", "CRITICAL"], phrase: "MEM PRESSURE " + s.pressure.rawValue.uppercased()))
         if let f = s.diskFree {
-            out.append(Reading(id: "disk", label: "DISK FREE", value: f / 1_000_000_000, text: ReadingFormat.bytes(f), unit: "GB", icon: "💽"))
+            out.append(Reading(id: "disk", label: "DISK FREE", value: f / 1_000_000_000, text: ReadingFormat.bytes(f), unit: "GB", icon: "💽", nature: .gauge))
         }
         let heat: Double
         switch s.thermal {
@@ -103,7 +104,8 @@ public enum SystemReading {
         case .serious: heat = 2
         case .critical: heat = 3
         }
-        out.append(Reading(id: "thermal", label: "THERMAL", value: heat, text: s.thermal.rawValue.uppercased(), icon: heat >= 2 ? "🔥" : "🌡️"))
+        out.append(Reading(id: "thermal", label: "THERMAL", value: heat, text: s.thermal.rawValue.uppercased(), icon: heat >= 2 ? "🔥" : "🌡️",
+                           nature: .state, states: ["NOMINAL", "FAIR", "SERIOUS", "CRITICAL"], phrase: "THERMAL " + s.thermal.rawValue.uppercased()))
         return out
     }
 }

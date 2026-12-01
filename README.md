@@ -1,22 +1,29 @@
 # Glowline
 
-A one pixel status light along the top edge of your Mac's screen, plus small pills in the menu bar, that any app or script can drive.
+A one pixel status light along the top edge of your Mac's screen, plus small interactive pills in the menu bar, that any app or script can drive.
 
-![Glowline on a menu bar: agents working, something waiting for you, a build that failed](docs/images/hero.png)
+**[Try the live 1:1 macOS interactive simulator and website](https://daniel-farina.github.io/glowline/)** &middot; **[Download latest release](https://github.com/daniel-farina/glowline/releases)**
+
+![Glowline on a menu bar: live status light strip, interactive pills, and native macOS Steps chart popover](docs/images/hero.png)
+
+![Glowline live interactive demo: animated strip, one-click hydration logging with green burst celebration, Steps chart, and VPN state timeline](docs/images/demo.gif)
 
 Agents working, something waiting for you, a build that broke, your step count for the day: you see it at a glance, without a window and without a notification.
 
-Glowline draws in its own click-through layer above the menu bar. It moves nothing, takes no focus, and is invisible when nothing is happening. Only the pills themselves take clicks: click one to open it, right click to hide, mute or move it. The picture above is rendered from sample data.
+Glowline draws in its own click-through layer above the menu bar. It moves nothing, takes no focus, and is invisible when nothing is happening. Only the pills themselves take clicks: click one to open its native macOS popover or link, right click to hide, mute or move it. The previews above are rendered from sample data.
 
 ## What it does
 
 - **A strip of light.** Effects for `working`, `needs`, `blocked`, `critical`, `done` and more, in twenty animation styles you can assign per alert type.
-- **Pills.** Short labels in three zones of the menu bar: left, center and right.
+- **Interactive pills.** Short labels in three zones of the menu bar (left, center and right) with SF Symbol icon motion, orbiting border accents, and goal progress bars.
+- **Native macOS charts and state timelines.** Click any measured pill to inspect Quantity bar charts (with dashed goal lines and streaks), Gauge min/average/max ranges, or 24-hour and 7-day State timelines in automatic Light and Dark mode.
+- **One-click hydration popover.** Click the Water pill to log a Sip (100 ml), Cup (250 ml), Glass (350 ml), 0.5 L, 1 L, or 1.5 L bottle with instant Undo and optional Apple Health sync.
+- **Themes, profiles, plugins and diagnostics.** Switch visual themes (`glowline theme`), swap workspace profiles (`glowline profile`), run executable script plugins, and verify your setup with `glowline doctor`.
 - **Many senders at once.** Every sender names itself. The most urgent strip effect across all of them wins.
 - **You decide what shows.** Switch any pill off, reorder it, move it to another zone, and write rules that judge values: a check mark when the step goal is reached, amber when a number is too low, red when a text contains "failed".
-- **Built in sources.** Battery, system load, network, a focus timer, world clock, weather, your next calendar event and a sitting reminder.
+- **Built in sources.** Battery, system load, network, VPN state, a focus timer, world clock, weather, your next calendar event and a sitting reminder.
 - **Your iPhone.** Apple Health figures as pills, and any Shortcuts automation on the phone can put a pill on the Mac, through your own private iCloud.
-- **Smart placement.** Pills go only where the menu bar is free, and shrink or fold when space runs out.
+- **Smart placement.** Pills go only where the menu bar is free, adapt around MacBook notches, and shrink or fold when space runs out.
 
 ## Download
 
@@ -60,7 +67,12 @@ glowline notify --title Deploy --text "api is live" --kind done
 glowline clear --source build
 glowline status
 glowline styles
+glowline theme apply aurora
+glowline profile export setup.json
+glowline doctor
 glowline icons battery
+glowline water 0.5l
+glowline water presets
 glowline demo
 ```
 
@@ -69,7 +81,9 @@ glowline demo
 - Kinds: `info`, `working`, `needs`, `blocked`, `critical`, `done`, `magenta`, `violet`. Zones: `left`, `center`, `right`.
 - `--ttl SECONDS` removes a pill or an effect by itself; `0` means until removed. `--open URL` stores a link with a pill.
 - `glowline notify` posts one pill from the source `notify` that leaves after 10 seconds.
-- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `"1 glass"`, `undo`). It shows on the bar at once and the iPhone app writes it to Apple Health; see [docs/health.md](docs/health.md).
+- `glowline water 250` logs a drink (also `8oz`, `0.5l`, `1l`, `1.5l`, `"1 glass"`, `undo`, and `presets` to customize quick-log buttons). Click the Water pill for one-click Sip (100 ml), Cup (250 ml), Glass (350 ml), 0.5 L, 1 L, and 1.5 L presets; the iPhone app writes entries to Apple Health. See [docs/health.md](docs/health.md).
+- `glowline theme list` and `glowline theme apply <id>` switch built in visual themes (`cyberpunk`, `macos-native`, `aurora`, `minimal`, `terminal`, `focus-zen`). `glowline profile export <file>` and `glowline profile import <file>` share or restore saved setups, and `glowline doctor` checks socket, permissions, plugins and health sync status.
+- Executable script plugins in `~/Library/Application Support/Glowline/plugins/` can emit newline-delimited protocol JSON on a schedule.
 - `glowline send '<json>'` sends one raw protocol line and prints the status.
 - `glowline --help` lists everything.
 
@@ -173,12 +187,14 @@ Glowline adds five example rules the first time it runs. They are ordinary rules
 
 Edit rules in Settings, Rules, or in `rules.json` (`glowline rules path`); the file is reloaded within a second. `glowline rules list` and `glowline rules check` read it, and `glowline rules add --file FILE --owner NAME` and `glowline rules remove --owner NAME` let an app install and remove its own. Quiet hours (Settings, Quiet hours) keep the strip dark between two times of day unless something is `critical`. Everything is described in [docs/rules.md](docs/rules.md).
 
-## Charts
+## Charts and state timelines
 
-Click a pill that carries a value and a chart of its history opens under it: Day by the hour, Week, Month, Year and All, with the total or average for the range, the change against the range before, the best day and, where a goal exists, the goal line and your streak. Escape or a click anywhere else closes it.
+Click a pill that carries a value or state and a native macOS Light/Dark popover opens directly under it. Escape or a click anywhere else closes it.
 
-- Values measured on the Mac (battery, CPU, memory, disk, the focus timer and any pill an app sends with a `value`) are recorded once a minute while their pill is on the bar. Minute points are kept for 48 hours, hourly points for 90 days and daily points after that.
-- Health values get their full past from the iPhone when you turn on Share history there. Until then the Mac charts what it has seen since the pill appeared.
+- **Quantities** (Steps, Water, Active Energy): Day by the hour, Week, Month, Year and All, with bars turning green above the dashed goal line, total or average, comparison against the previous range, Best Day and Goal Streak.
+- **Gauges** (CPU, Battery, Memory, Disk): Current reading, Min, Average and Max tiles with a range envelope chart, sampled once a minute while on the bar.
+- **State timelines** (VPN, Network, Thermal): 24-hour color timeline band, 7-day stacked bands, compact year heat strip, on/off share percentage, change count and recent transition log (`Off -> On`).
+- **Retention**: Minute points are kept for 48 hours, hourly points for 90 days and daily points after that. Health values get their full past from the iPhone when you turn on Share history there.
 - Settings, Pills has a Chart on click box per pill, a Keep history switch and a Delete history button. Right click any pill for Show Chart.
 - `glowline history status` shows how much is kept, `glowline history clear` deletes it, `glowline history off` stops recording. No values are ever printed.
 
@@ -186,7 +202,7 @@ History stays in your Glowline folder on this Mac and, for health, in your own p
 
 ## Animations
 
-Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
+Settings, **Animations** assigns a strip style, palette, speed and intensity to each alert type, and a pill style, orbiting border accent, icon motion, attention animation and entrance to each pill kind, each with a Preview button. Styles include comets, rainbow, chase, scanner, plasma, heartbeat, equalizer, meteors, glitch, aurora, police, progress, sparkle and segments. `glowline styles` lists them all, and [docs/animations.md](docs/animations.md) shows them.
 
 Reduced motion replaces every style with a calm variant. Full bar flashing never exceeds two flashes a second.
 
@@ -203,6 +219,101 @@ SF Symbols are provided by macOS and drawn by the system. This project stores no
 Glowline places pills only in free menu bar space: after the front app's menus, before the status icons, and around the notch on a laptop. When space runs out, the gaps shrink, pills switch to a compact form, then to a dot, and the least important ones fold into a `+N` pill. Urgent pills fold last. Displays narrower than 1500 points or with a notch start compact. When the menu bar is hidden, only the strip and urgent pills show unless you choose otherwise.
 
 Without extra permission the width of the front app's menus is estimated, which is close for common apps and cautious for unknown ones. Settings, **Layout**, "Improve placement (needs Accessibility)" makes it exact; Glowline never asks for that permission by itself. See [docs/layout.md](docs/layout.md).
+
+## Inside Settings
+
+Glowline ships with a native macOS Settings window across seven tabs. Expand any slide below (or browse the interactive slide tour on the [live website](https://daniel-farina.github.io/glowline/#settings)).
+
+<details open>
+<summary><strong>1 / 7 &middot; Sources</strong>: Built-in feeds, script plugins, world clock, and weather</summary>
+
+<br>
+
+<img src="docs/images/settings-sources.png" alt="Glowline Settings Sources tab" width="680">
+
+- Switch any built-in source (`sitting`, `calendar`, `health`, `phone`, `plugins`, `battery`, `system`, `network`) on or off; disabled sources are never polled.
+- Route an entire source to Left, Center, Right, or keep it As sent.
+- Set World Clock zones (`12 hour` or 24h) and Open-Meteo Weather city (`Fahrenheit` or Celsius) with no API key required.
+
+</details>
+
+<details>
+<summary><strong>2 / 7 &middot; Pills</strong>: Visibility, drag ordering, daily goals, and chart history</summary>
+
+<br>
+
+<img src="docs/images/settings-pills.png" alt="Glowline Settings Pills tab" width="680">
+
+- Toggle individual pills, drag handles to set your exact order inside a zone, or move any pill to another zone.
+- Control `Chart on click` per pill and bring back hidden or muted pills with one button.
+- Set daily goals for Steps, Stand hours, and Water (ml), and toggle or clear local chart history.
+
+</details>
+
+<details>
+<summary><strong>3 / 7 &middot; Rules</strong>: Live threshold, regex, and state matching with templates</summary>
+
+<br>
+
+<img src="docs/images/settings-rules.png" alt="Glowline Settings Rules tab" width="680">
+
+- Rules run top to bottom on every incoming message: match by source, kind, text substring/regex, numeric thresholds, goal percentage, time of day, or state name (`ON`, `OFF`, `WI-FI`, `CRITICAL`).
+- Restyle colors, add badges or icons, rewrite text, or escalate to a strip alert automatically.
+- Pick starter automations from **Add template...** or edit `rules.json` directly (`glowline rules list`).
+
+</details>
+
+<details>
+<summary><strong>4 / 7 &middot; Quiet hours</strong>: Keep the top-edge strip dark overnight</summary>
+
+<br>
+
+<img src="docs/images/settings-quiet-hours.png" alt="Glowline Settings Quiet hours tab" width="680">
+
+- Set any **From** and **Until** window (for example 10:00 PM to 7:00 AM).
+- Pills remain quietly visible in the menu bar while non-urgent strip lights stay off.
+- Only `critical` alerts break through during quiet hours.
+
+</details>
+
+<details>
+<summary><strong>5 / 7 &middot; Appearance</strong>: One-click themes, CLI installer, strip thickness, and motion</summary>
+
+<br>
+
+<img src="docs/images/settings-appearance.png" alt="Glowline Settings Appearance tab" width="680">
+
+- Switch between 6 coordinated themes in one click: **Cyberpunk**, **macOS Native**, **Aurora**, **Minimal**, **Terminal**, and **Focus Zen** (`glowline theme apply <id>`).
+- Toggle **Open at login** and install the `glowline` CLI onto your `PATH` directly from the app.
+- Adjust strip thickness (`1` or `2` px), icon set, clickability, and Reduced Motion.
+
+</details>
+
+<details>
+<summary><strong>6 / 7 &middot; Animations</strong>: Per-alert strip styles, custom color palettes, and pill motion</summary>
+
+<br>
+
+<img src="docs/images/settings-animations.png" alt="Glowline Settings Animations tab" width="680">
+
+- Assign any of 20 strip animations (Comets, Aurora, Rainbow, Heartbeat, Scanner, Meteors, and more) to each alert level.
+- Customize multi-color palettes plus **Speed**, **Intensity**, **Glow**, and **Thickness** sliders with live **Preview**.
+- Configure pill styles (`Frosted`, `Aurora`, `Accent`, `Glass`), orbiting border motion, and SF Symbol icon motion per pill kind.
+
+</details>
+
+<details>
+<summary><strong>7 / 7 &middot; Layout</strong>: Multi-display targeting, spacing sliders, and notch rules</summary>
+
+<br>
+
+<img src="docs/images/settings-layout.png" alt="Glowline Settings Layout tab" width="680">
+
+- Choose **All displays**, **Primary display**, or **Active display** for multi-monitor setups.
+- Keep **Compact pills** on Automatic for notched or narrow screens, or optionally hang pills below the menu bar when space runs out.
+- Fine-tune margins around system menus/icons, inter-pill spacing, and per-group zone anchoring.
+
+</details>
 
 ## iPhone companion
 

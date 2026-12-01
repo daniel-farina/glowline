@@ -30,6 +30,7 @@ public struct NetworkState: Equatable, Sendable {
 
 public enum NetworkReading {
     public static let source = "network"
+    public static let linkNames = ["OFFLINE", "WI-FI", "WIRED", "HOTSPOT", "CELLULAR", "ONLINE"]
     static let tunnelPrefixes = ["utun", "ipsec", "ppp", "tun", "tap", "wg"]
 
     public static func link(online: Bool, wifi: Bool, wired: Bool, cellular: Bool, expensive: Bool) -> NetworkState.Link {
@@ -57,9 +58,11 @@ public enum NetworkReading {
         case .cellular: text = "CELLULAR"; icon = "📱"
         case .other: text = "ONLINE"; icon = "🌐"
         }
+        let index = Double(linkNames.firstIndex(of: text) ?? 0)
         return [
-            Reading(id: "online", label: "NET", value: s.online ? 1 : 0, text: text, icon: icon),
-            Reading(id: "vpn", label: "VPN", value: s.tunnel ? 1 : 0, text: s.tunnel ? "ON" : "OFF", icon: s.tunnel ? "🔒" : "🔓"),
+            Reading(id: "online", label: "NET", value: index, text: text, icon: icon, nature: .state, states: linkNames, phrase: text),
+            Reading(id: "vpn", label: "VPN", value: s.tunnel ? 1 : 0, text: s.tunnel ? "ON" : "OFF", icon: s.tunnel ? "🔒" : "🔓",
+                    nature: .state, states: ["OFF", "ON"], phrase: s.tunnel ? "VPN ON" : "VPN OFF"),
         ]
     }
 }

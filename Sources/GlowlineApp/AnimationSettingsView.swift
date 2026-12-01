@@ -110,6 +110,15 @@ struct AnimationSettingsView: View {
                 Picker("Style", selection: Binding(get: { pill.style }, set: { v in setPill { $0.style = v } })) {
                     ForEach(PillStyles.all, id: \.id) { Text($0.name).tag($0.id) }
                 }
+                if let info = PillStyles.info(pill.style) {
+                    Text(info.summary).font(.caption).foregroundStyle(.secondary)
+                }
+                Picker("Border", selection: Binding(get: { pill.border }, set: { v in setPill { $0.border = v } })) {
+                    ForEach(BorderMotion.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }
+                Picker("Icon", selection: Binding(get: { pill.icon }, set: { v in setPill { $0.icon = v } })) {
+                    ForEach(IconMotion.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }
                 Picker("Attention", selection: Binding(get: { pill.attention }, set: { v in setPill { $0.attention = v } })) {
                     ForEach(Attention.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }

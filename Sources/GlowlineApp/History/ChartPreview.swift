@@ -67,52 +67,140 @@ enum ChartPreview {
         return h
     }
 
+    static func vpnTransitions(days: Int, now: Date, calendar c: Calendar) -> [SeriesPoint] {
+        let today = c.startOfDay(for: now)
+        let first = c.date(byAdding: .day, value: -(days - 1), to: today) ?? today
+        var out: [SeriesPoint] = []
+        var state = 1
+        out.append(SeriesPoint(t: Int(first.timeIntervalSince1970), v: Double(state)))
+        var cursor = first
+        var step = 0
+        while cursor < now {
+            let hours = state == 1 ? (4 + Int(noise(step, 13) * 14)) : (1 + Int(noise(step, 17) * 5))
+            cursor = cursor.addingTimeInterval(Double(hours) * 3600 + noise(step, 19) * 1800)
+            if cursor >= now { break }
+            state = state == 1 ? 0 : 1
+            out.append(SeriesPoint(t: Int(cursor.timeIntervalSince1970), v: Double(state)))
+            step += 1
+        }
+        if let last = out.last, last.v != 1 {
+            out.append(SeriesPoint(t: Int(now.addingTimeInterval(-3600 * 3.5).timeIntervalSince1970), v: 1))
+        }
+        return out
+    }
+
+    static func networkTransitions(days: Int, now: Date, calendar c: Calendar) -> [SeriesPoint] {
+        let today = c.startOfDay(for: now)
+        let first = c.date(byAdding: .day, value: -(days - 1), to: today) ?? today
+        var out: [SeriesPoint] = [SeriesPoint(t: Int(first.timeIntervalSince1970), v: 1)]
+        var cursor = first
+        var step = 0
+        let choices = [1, 2, 1, 0, 1, 3]
+        while cursor < now {
+            cursor = cursor.addingTimeInterval(Double(2 + Int(noise(step, 23) * 6)) * 3600)
+            if cursor >= now { break }
+            let next = choices[step % choices.count]
+            if out.last?.v != Double(next) {
+                out.append(SeriesPoint(t: Int(cursor.timeIntervalSince1970), v: Double(next)))
+            }
+            step += 1
+        }
+        return out
+    }
+
     @MainActor
     static func render(to folder: String) -> Int {
         let c = calendar()
         let now = c.date(from: DateComponents(year: 2031, month: 6, day: 18, hour: 16, minute: 20)) ?? Date()
         let out = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let cyan = Color(nsColor: NSColor(cgColor: tint(.working)) ?? .cyan)
-        let green = Color(nsColor: NSColor(cgColor: tint(.done)) ?? .green)
-        let pink = Color(nsColor: NSColor(cgColor: tint(.magenta)) ?? .magenta)
-        let violet = Color(nsColor: NSColor(cgColor: tint(.violet)) ?? .purple)
+
         var gauge = LocalSeries(source: "system", id: "cpu", kind: .gauge, unit: "%", label: "CPU")
         for m in stride(from: 0, to: 6 * 24 * 60, by: 10) {
             let at = now.addingTimeInterval(-Double(6 * 24 * 60 - m) * 60)
             gauge.record(18 + noise(m, 1) * 55 * (0.4 + noise(m / 180, 8)), at: at, calendar: c)
         }
-        let local = gauge.chart(now: now, calendar: c).map { g in
+        let cpuHistory = gauge.chart(now: now, calendar: c).map { g in
             MetricHistory(metric: "cpu", style: .range, unit: "%", timeZone: "UTC", firstDay: MetricHistory.dayName(g.firstDay, calendar: c), daily: g.daily,
                           dailyLow: g.dailyLow, dailyHigh: g.dailyHigh, hourlyStart: g.hourlyStart, hourly: g.hourly, hourlyLow: g.hourlyLow, hourlyHigh: g.hourlyHigh, updatedAt: now)
         }
-        let cases: [(String, ChartInput)] = [
-            ("steps", ChartInput(title: "STEPS", icon: "👟", accent: green,
-                                 series: ChartSeries(history: sum(metric: "steps", unit: "steps", days: 1500, base: 7800, swing: 5200, now: now), display: HistoryDisplay(scale: 1, unit: "steps", decimals: 0), fromPhone: true),
-                                 goal: 8000, note: "Sample data for a preview.", hint: nil, reduced: true, now: now)),
-            ("distance", ChartInput(title: "DISTANCE", icon: "📍", accent: cyan,
-                                    series: ChartSeries(history: sum(metric: "distance", unit: "m", days: 200, base: 5400, swing: 3000, now: now), display: HistoryDisplay.of(metric: "distance", unit: "m", locale: Locale(identifier: "en_GB")), fromPhone: true),
-                                    goal: nil, note: "Sample data for a preview.", hint: nil, reduced: true, now: now)),
-            ("heart", ChartInput(title: "HEART RATE", icon: "❤️", accent: pink,
-                                 series: ChartSeries(history: band(metric: "heart", unit: "bpm", days: 420, base: 68, now: now), display: HistoryDisplay(scale: 1, unit: "bpm", decimals: 0), fromPhone: true),
-                                 goal: nil, note: "Sample data for a preview.", hint: nil, reduced: true, now: now)),
-            ("cpu", ChartInput(title: "CPU", icon: "", accent: violet,
-                               series: local.map { ChartSeries(history: $0, display: HistoryDisplay(scale: 1, unit: "%", decimals: 0), fromPhone: false) },
-                               goal: nil, note: "Recorded on this Mac while the pill is on the bar.", hint: nil, reduced: true, now: now)),
-            ("empty", ChartInput(title: "SLEEP", icon: "😴", accent: violet, series: nil, goal: nil, note: "Recorded on this Mac while the pill is on the bar.",
-                                 hint: "Turn on Share history in Glowline on your iPhone, under What to share, to see the full past here.", reduced: true, now: now)),
+
+        var sparse = LocalSeries(source: "health", id: "steps", kind: .total, unit: "steps", label: "STEPS")
+        let sparseSince = now.addingTimeInterval(-2400)
+        sparse.record(1240, at: sparseSince, calendar: c)
+        sparse.record(1890, at: now, calendar: c)
+        let sparseHistory = sparse.chart(now: now, calendar: c).map { g in
+            MetricHistory(metric: "steps", style: .sum, unit: "steps", timeZone: "UTC", firstDay: MetricHistory.dayName(g.firstDay, calendar: c), daily: g.daily,
+                          hourlyStart: g.hourlyStart, hourly: g.hourly, updatedAt: now)
+        }
+
+        let vpnList = vpnTransitions(days: 120, now: now, calendar: c)
+        let vpnState = StateChartData(transitions: vpnList, states: ["OFF", "ON"], seenAt: now, since: Date(timeIntervalSince1970: TimeInterval(vpnList.first?.t ?? 0)), calendar: c)
+
+        let netList = networkTransitions(days: 10, now: now, calendar: c)
+        let netState = StateChartData(transitions: netList, states: NetworkReading.linkNames, seenAt: now, since: Date(timeIntervalSince1970: TimeInterval(netList.first?.t ?? 0)), calendar: c)
+
+        let cases: [(String, [HistoryRange], ChartInput)] = [
+            ("vpn", [.day, .week, .month, .year], ChartInput(
+                title: "VPN", icon: .symbol(names: ["lock.shield.fill"], variable: nil),
+                series: ChartSeries(nature: .state, history: nil, state: vpnState, display: HistoryDisplay(scale: 1, unit: "", decimals: 0), fromPhone: false, since: vpnState.since, currentValue: 1),
+                goal: nil, note: "Recorded on this Mac while the pill is on the bar.", hint: nil, reduced: true, now: now)),
+            ("network", [.day, .week], ChartInput(
+                title: "Network", icon: .symbol(names: ["wifi"], variable: nil),
+                series: ChartSeries(nature: .state, history: nil, state: netState, display: HistoryDisplay(scale: 1, unit: "", decimals: 0), fromPhone: false, since: netState.since, currentValue: 1),
+                goal: nil, note: "Recorded on this Mac while the pill is on the bar.", hint: nil, reduced: true, now: now)),
+            ("steps", [.day, .week, .month, .year], ChartInput(
+                title: "Steps", icon: .symbol(names: ["figure.walk"], variable: nil), isHealth: true, missingPhoneHistory: false,
+                series: ChartSeries(nature: .quantity, history: sum(metric: "steps", unit: "steps", days: 1500, base: 7800, swing: 5200, now: now),
+                                    state: nil, display: HistoryDisplay(scale: 1, unit: "steps", decimals: 0), fromPhone: true, since: nil, currentValue: 8420),
+                goal: 8000, note: "From your iPhone, last sent Jun 18, 2031 at 4:20 PM. Stays in your iCloud and on this Mac.", hint: nil, reduced: true, now: now)),
+            ("cpu", [.day, .week], ChartInput(
+                title: "CPU", icon: .symbol(names: ["cpu.fill", "cpu"], variable: nil),
+                series: cpuHistory.map { ChartSeries(nature: .gauge, history: $0, state: nil, display: HistoryDisplay(scale: 1, unit: "%", decimals: 0), fromPhone: false, since: gauge.since, currentValue: 37) },
+                goal: nil, note: "Recorded on this Mac while the pill is on the bar.", hint: nil, reduced: true, now: now)),
+            ("sparse-cta", [.day], ChartInput(
+                title: "Steps", icon: .symbol(names: ["figure.walk"], variable: nil), isHealth: true, missingPhoneHistory: true,
+                series: sparseHistory.map { ChartSeries(nature: .quantity, history: $0, state: nil, display: HistoryDisplay(scale: 1, unit: "steps", decimals: 0), fromPhone: false, since: sparseSince, currentValue: 1890) },
+                goal: 8000, note: "Showing what this Mac recorded so far.", hint: nil, reduced: true, now: now)),
+            ("empty-cta", [.week], ChartInput(
+                title: "Sleep last night", icon: .symbol(names: ["bed.double.fill"], variable: nil), isHealth: true, missingPhoneHistory: true,
+                series: nil, goal: nil, note: "Recorded on this Mac while the pill is on the bar.", hint: nil, reduced: true, now: now)),
         ]
+
+        _ = NSApplication.shared
         var written = 0
-        for (name, input) in cases {
-            for range in HistoryRange.allCases {
-                if name == "empty" && range != .week { continue }
-                let state = ChartState(input: input, range: range)
-                let renderer = ImageRenderer(content: ChartView(state: state))
-                renderer.scale = 2
-                guard let image = renderer.nsImage, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                      let png = rep.representation(using: .png, properties: [:]) else { continue }
-                try? png.write(to: out.appendingPathComponent("\(name)-\(range.rawValue).png"))
-                written += 1
+        for (schemeName, scheme, apName) in [("light", ColorScheme.light, NSAppearance.Name.aqua), ("dark", ColorScheme.dark, NSAppearance.Name.darkAqua)] {
+            let appearance = NSAppearance(named: apName)
+            for (name, ranges, input) in cases {
+                for range in ranges {
+                    let state = ChartState(input: input, range: range)
+                    let surface = ChartView(state: state)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(scheme == .dark ? Color(nsColor: NSColor(calibratedWhite: 0.14, alpha: 1)) : Color(nsColor: NSColor(calibratedWhite: 0.96, alpha: 1))))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                        .padding(12)
+                        .background(scheme == .dark ? Color(white: 0.08) : Color(white: 0.88))
+                        .environment(\.colorScheme, scheme)
+                    let host = NSHostingView(rootView: surface)
+                    host.appearance = appearance
+                    host.frame = NSRect(origin: .zero, size: CGSize(width: ChartView.width + 24, height: 10))
+                    host.layoutSubtreeIfNeeded()
+                    let fit = host.fittingSize
+                    let size = CGSize(width: ceil(fit.width), height: ceil(fit.height))
+                    host.frame = NSRect(origin: .zero, size: size)
+                    host.layoutSubtreeIfNeeded()
+                    let scale: CGFloat = 2
+                    let pw = Int(size.width * scale)
+                    let ph = Int(size.height * scale)
+                    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph, bitsPerSample: 8, samplesPerPixel: 4,
+                                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+                    rep.size = size
+                    appearance?.performAsCurrentDrawingAppearance {
+                        host.cacheDisplay(in: host.bounds, to: rep)
+                    }
+                    guard let png = rep.representation(using: .png, properties: [:]) else { continue }
+                    try? png.write(to: out.appendingPathComponent("\(name)-\(range.rawValue)-\(schemeName).png"))
+                    written += 1
+                }
             }
         }
         return written

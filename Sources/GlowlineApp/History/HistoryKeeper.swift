@@ -4,10 +4,22 @@ import GlowlineCore
 import GlowlineHealthKit
 import GlowlineHealthReceiver
 
+struct StateChartData: Equatable {
+    var transitions: [SeriesPoint]
+    var states: [String]
+    var seenAt: Date?
+    var since: Date?
+    var calendar: Calendar
+}
+
 struct ChartSeries {
-    var history: MetricHistory
+    var nature: Nature
+    var history: MetricHistory?
+    var state: StateChartData?
     var display: HistoryDisplay
     var fromPhone: Bool
+    var since: Date?
+    var currentValue: Double?
 }
 
 final class HistoryKeeper: ObservableObject {
@@ -118,6 +130,15 @@ final class HistoryKeeper: ObservableObject {
         prefs.keep && prefs.chartOn(p.source, p.id)
     }
 
+    func note(_ d: DataPill, now: Date = Date()) {
+        guard started, prefs.keep, d.ttl == nil, !Engine.exempt(d.source), let v = d.value else { return }
+        guard Nature.of(source: d.source, id: d.id, metric: d.metric, goal: d.goal, declared: d.nature) == .state else { return }
+        book.record(source: d.source, id: d.id, metric: d.metric, value: v, unit: d.unit, label: d.label, goal: d.goal,
+                    nature: d.nature, states: d.states, at: now, calendar: Calendar.current)
+        let n = book.totals.series
+        if n != localCount { localCount = n }
+    }
+
     func tick(_ pills: () -> [Pill], healthOn: Bool, now: Date = Date()) {
         guard started, prefs.keep else { return }
         if now.timeIntervalSince(lastSample) >= HistoryKeeper.sampleEvery {
@@ -125,7 +146,8 @@ final class HistoryKeeper: ObservableObject {
             let calendar = Calendar.current
             for p in pills() where p.expires == nil && !Engine.exempt(p.source) {
                 guard let v = p.value else { continue }
-                book.record(source: p.source, id: p.id, metric: p.metric, value: v, unit: p.unit, label: p.label, goal: p.goal, at: now, calendar: calendar)
+                book.record(source: p.source, id: p.id, metric: p.metric, value: v, unit: p.unit, label: p.label, goal: p.goal,
+                            nature: p.nature, states: p.states, at: now, calendar: calendar)
             }
             let n = book.totals.series
             if n != localCount { localCount = n }
@@ -165,8 +187,30 @@ final class HistoryKeeper: ObservableObject {
 
     func series(for p: Pill, now: Date = Date()) -> ChartSeries? {
         let metric = p.metric ?? p.id
+        let nature = Nature.of(source: p.source, id: p.id, metric: metric, goal: p.goal, declared: p.nature)
+        let calendar = Calendar.current
+        if nature == .state {
+            let names = Nature.states(source: p.source, id: p.id, declared: p.states) ?? book.get(p.source, p.id)?.states ?? ["OFF", "ON"]
+            if var s = book.get(p.source, p.id) {
+                if s.kind != .state { s.migrateToState() }
+                let resolved = s.states ?? names
+                let list = s.transitions ?? []
+                if !list.isEmpty {
+                    let data = StateChartData(transitions: list, states: resolved, seenAt: s.seenAt ?? now, since: s.since, calendar: calendar)
+                    return ChartSeries(nature: .state, history: nil, state: data, display: HistoryDisplay(scale: 1, unit: "", decimals: 0),
+                                       fromPhone: false, since: s.since, currentValue: p.value)
+                }
+            }
+            if let v = p.value, v.isFinite {
+                let point = SeriesPoint(t: Int(now.timeIntervalSince1970), v: Double(Int(v.rounded())))
+                let data = StateChartData(transitions: [point], states: names, seenAt: now, since: now, calendar: calendar)
+                return ChartSeries(nature: .state, history: nil, state: data, display: HistoryDisplay(scale: 1, unit: "", decimals: 0),
+                                   fromPhone: false, since: now, currentValue: v)
+            }
+            return nil
+        }
         if p.source == HealthStatus.source, var h = phone[metric], h.hasData {
-            let display = HistoryDisplay.of(metric: metric, unit: h.unit)
+            let display = HistoryDisplay.of(metric: metric, unit: h.unit, locale: metric == WaterAmount.metric ? WaterUnit.locale() : .current)
             if h.style == .sum, metric != HealthMetric.workouts.rawValue, let v = p.value, display.scale > 0 {
                 let i = h.index(of: now)
                 if i >= 0 && i < MetricHistory.dayLimit {
@@ -174,16 +218,18 @@ final class HistoryKeeper: ObservableObject {
                     h.daily[i] = max(h.daily[i] ?? 0, v / display.scale)
                 }
             }
-            return ChartSeries(history: h, display: display, fromPhone: true)
+            return ChartSeries(nature: h.style == .sum ? .quantity : .gauge, history: h, state: nil, display: display,
+                               fromPhone: true, since: nil, currentValue: p.value)
         }
-        let calendar = Calendar.current
         guard let s = book.get(p.source, p.id), let c = s.chart(now: now, calendar: calendar) else { return nil }
         let unit = s.unit.isEmpty ? (p.unit ?? "") : s.unit
         let h = MetricHistory(metric: metric, style: c.kind == .total ? .sum : .range, unit: unit, timeZone: calendar.timeZone.identifier,
                               firstDay: MetricHistory.dayName(c.firstDay, calendar: calendar), daily: c.daily, dailyLow: c.dailyLow, dailyHigh: c.dailyHigh,
                               hourlyStart: c.hourlyStart, hourly: c.hourly, hourlyLow: c.hourlyLow, hourlyHigh: c.hourlyHigh, updatedAt: now)
         let top = c.daily.compactMap { $0 }.map(abs).max() ?? 0
-        return ChartSeries(history: h, display: HistoryDisplay(scale: 1, unit: unit, decimals: top < 20 ? 1 : 0), fromPhone: false)
+        return ChartSeries(nature: c.kind == .total ? .quantity : .gauge, history: h, state: nil,
+                           display: HistoryDisplay(scale: 1, unit: unit, decimals: top < 20 ? 1 : 0),
+                           fromPhone: false, since: s.since, currentValue: p.value)
     }
 
     func status() -> [String: Any] {

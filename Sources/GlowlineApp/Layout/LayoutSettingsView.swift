@@ -24,6 +24,15 @@ struct LayoutSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Displays") {
+                Picker("Displays", selection: bind(\.displays)) {
+                    Text("All displays").tag(DisplayTarget.all)
+                    Text("Primary only").tag(DisplayTarget.primary)
+                    Text("Active screen").tag(DisplayTarget.active)
+                }
+                Text("Choose whether Glowline appears on every connected display, only the primary display, or only the screen with the active window.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Space") {
                 Picker("Compact pills", selection: bind(\.compact)) {
                     Text("Automatic").tag(CompactMode.auto)

@@ -110,6 +110,10 @@ final class HealthBridge: @unchecked Sendable {
         compose()
     }
 
+    func refreshUnits() {
+        compose()
+    }
+
     private func compose() {
         let now = Date()
         var list = today.map { HealthPills.from($0) }
@@ -293,7 +297,7 @@ final class HealthBridge: @unchecked Sendable {
 enum HealthPills {
     static let ids = HealthMetric.allCases.map(\.rawValue)
 
-    static func water(_ total: WaterTotal, locale: Locale = .current) -> Reading {
+    static func water(_ total: WaterTotal, locale: Locale = WaterUnit.locale()) -> Reading {
         let shown = WaterMath.text(milliliters: total.milliliters, locale: locale)
         let mark = total.stale ? "\u{26A0}\u{FE0F}" : (total.waiting > 0 ? "\u{23F3}" : "")
         let label = total.stale ? shown.label + ", PHONE HAS NOT SYNCED" : shown.label
