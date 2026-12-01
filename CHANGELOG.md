@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0
+
+- **Native Action Popover for Agent Approvals**: click any agent pill (such as GodTerm) to approve, deny, open the tab, or interrupt right from the menu bar.
+- **Water & Focus Popovers**: interactive water logger with container presets, liters/fl oz unit switcher, daily goal celebration, and focus timer controls.
+- **Animations & Curated Themes**: frosted and aurora pill styles, border and icon motions, goal progress bar, gliding placement, hover lift, and curated color themes.
+- **Power Features**: script plugins, profiles, rule templates, display targeting, and `glowline doctor` CLI diagnostics.
+- **Charts & History Polish**: value natures, state timelines, native macOS chart panel, SF Symbols, and fixed range switching layout.
+
 ## 0.1.0
 
 The first version.

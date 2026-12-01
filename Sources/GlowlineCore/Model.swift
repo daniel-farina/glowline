@@ -243,7 +243,7 @@ public enum Command: Equatable {
     }
 }
 
-public let version = "0.1.0"
+public let version = "0.2.0"
 
 public func encode(_ o: [String: Any]) -> String {
     guard let d = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys, .withoutEscapingSlashes]),
