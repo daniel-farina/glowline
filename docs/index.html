@@ -584,13 +584,37 @@ printf <span class="tok-s">'{"op":"pill","source":"github","id":"prs","value":%s
         <div class="section-header">
           <span class="section-kicker">In Action</span>
           <h2 class="section-title">Watch Glowline respond in real time</h2>
-          <p class="section-desc">
-            A 1:1 capture of the live top-edge strip transitioning from Comets to Aurora, logging a 0.5 L bottle to hit the daily hydration goal with a green Burst celebration, and inspecting native Steps and VPN popovers.
+          <p class="section-desc" id="demo-caption">
+            30 fps Retina capture of the top-edge strip transitioning from Comets to Aurora, logging a 0.5 L bottle with an Emerald Burst goal celebration, starting a Focus timer, and inspecting native Steps &amp; VPN popovers.
           </p>
         </div>
 
+        <div class="demo-tabs" role="tablist" aria-label="Demo showcase clips">
+          <button type="button" class="demo-tab is-active" role="tab" aria-selected="true"
+            data-demo-clip="overview"
+            data-demo-src="media/demo.mp4"
+            data-demo-poster="images/hero.png"
+            data-demo-caption="30 fps Retina capture of the top-edge strip transitioning from Comets to Aurora, logging a 0.5 L bottle with an Emerald Burst goal celebration, starting a Focus timer, and inspecting native Steps &amp; VPN popovers.">
+            Full Tour
+          </button>
+          <button type="button" class="demo-tab" role="tab" aria-selected="false"
+            data-demo-clip="agents"
+            data-demo-src="media/demo-agents.mp4"
+            data-demo-poster="images/demo-agents-poster.png"
+            data-demo-caption="Live GodTerm &amp; AI agent integration: an agent signals Needs Input on your menu bar, you click to open the native Action Popover, and approve it without switching windows.">
+            AI Agents &amp; Approvals
+          </button>
+          <button type="button" class="demo-tab" role="tab" aria-selected="false"
+            data-demo-clip="themes"
+            data-demo-src="media/demo-themes.mp4"
+            data-demo-poster="images/demo-themes-poster.png"
+            data-demo-caption="Every strip animation and theme in motion — Aurora, Comets, Pulse, Waveform, and Rainbow across Cyberpunk, Nord, Warm Amber, and macOS Light appearance.">
+            Themes &amp; Animations
+          </button>
+        </div>
+
         <div class="video-frame">
-          <video autoplay loop muted playsinline controls poster="images/hero.png">
+          <video id="demo-video" autoplay loop muted playsinline controls poster="images/hero.png">
             <source src="media/demo.mp4" type="video/mp4">
             Your browser does not support HTML5 video. View the animated preview on GitHub.
           </video>

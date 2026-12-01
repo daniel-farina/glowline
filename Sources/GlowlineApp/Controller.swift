@@ -148,6 +148,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var focus: FocusTimerSource?
     var updated: [String: Date] = [:]
     var pillActions: [String: [PillAction]] = [:]
+    var pillDetail: [String: String] = [:]
+    var ephemeralPills: Set<String> = []
     var menuActions: [MenuAction] = []
     var demoRun = 0
     var ticks = 0
@@ -182,8 +184,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log = SourceLog(names: settings.knownSources)
         for o in settings.knownPills {
             guard let source = o["source"], let id = o["id"] else { continue }
+            // Prune legacy transient GodTerm tab IDs (t1234) that have no custom user rules.
+            if source == "godterm", id.hasPrefix("t"), id.dropFirst().allSatisfy(\.isNumber),
+               engine.set.pref(source, id) == nil {
+                continue
+            }
             let k = KnownPill(source: source, id: id, label: o["label"] ?? id, zone: Zone(rawValue: o["zone"] ?? "") ?? .center, measured: true)
             known[Pill.key(source, id)] = k
+        }
+        if known.count != settings.knownPills.count {
+            let all = known.values.sorted { $0.source + $0.id < $1.source + $1.id }.prefix(200)
+            settings.knownPills = all.map { ["source": $0.source, "id": $0.id, "label": $0.label, "zone": $0.zone.rawValue] }
         }
         model.controller = self
         wireClicks()
@@ -332,8 +343,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func remember(_ command: Command) {
         guard case let .data(d) = command, !Engine.exempt(d.source), d.ttl == nil else { return }
-        let k = KnownPill(source: d.source, id: d.id, label: d.label ?? d.metric ?? d.id, zone: d.zone, measured: true)
         let key = Pill.key(d.source, d.id)
+        if ephemeralPills.contains(key) { return }
+        let k = KnownPill(source: d.source, id: d.id, label: d.label ?? d.metric ?? d.id, zone: d.zone, measured: true)
         if known[key] == k { return }
         known[key] = k
         let all = known.values.sorted { $0.source + $0.id < $1.source + $1.id }.prefix(200)
@@ -353,7 +365,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var seq = 0
         for p in store.snapshot().pills where !Engine.exempt(p.source) {
             if p.expires != nil && engine.set.pref(p.source, p.id) == nil { continue }
-            entries[p.key] = Entry(source: p.source, id: p.id, label: p.label ?? p.metric ?? p.id, sent: p.zone, live: true, seq: seq)
+            let display = [p.label, p.metric].compactMap { $0 }.first { !$0.isEmpty }
+                ?? (p.text.isEmpty ? p.id : p.text)
+            entries[p.key] = Entry(source: p.source, id: p.id, label: display, sent: p.zone, live: true, seq: seq)
             seq += 1
         }
         for k in known.values.sorted(by: { $0.source + $0.id < $1.source + $1.id }) where entries[Pill.key(k.source, k.id)] == nil {

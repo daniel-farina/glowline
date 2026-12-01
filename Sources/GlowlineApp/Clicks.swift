@@ -194,21 +194,32 @@ extension Controller {
     }
 
     func noteActions(_ line: String) {
-        guard let a = Actions.parse(line) else { return }
-        pillActions[a.key] = a.actions.isEmpty ? nil : a.actions
-        if pillActions.count > 300 {
+        guard let m = Actions.parseMeta(line) else { return }
+        pillActions[m.key] = m.actions.isEmpty ? nil : m.actions
+        pillDetail[m.key] = m.detail
+        if m.ephemeral {
+            ephemeralPills.insert(m.key)
+            known.removeValue(forKey: m.key)
+        } else {
+            ephemeralPills.remove(m.key)
+        }
+        if pillActions.count > 300 || pillDetail.count > 300 {
             let live = Set(store.snapshot().pills.map(\.key))
             pillActions = pillActions.filter { live.contains($0.key) }
+            pillDetail = pillDetail.filter { live.contains($0.key) }
+            ephemeralPills = ephemeralPills.intersection(live)
         }
     }
 
     func tip(_ p: Pill) -> String {
         if p.source == "glowline.layout" { return "More pills than fit here.\nClick to manage pills." }
         var lines = [p.text]
+        if let d = pillDetail[p.key], !d.isEmpty, d != p.text { lines.append(d) }
         let name = [p.label, p.metric].compactMap { $0 }.first { !$0.isEmpty }
         lines.append(name.map { "\(p.source) / \(p.id)  ·  \($0)" } ?? "\(p.source) / \(p.id)")
         if let at = updated[p.key] { lines.append("Updated " + Actions.age(Date().timeIntervalSince(at))) }
-        if Actions.url(p.open) != nil { lines.append("Click to open") }
+        if !(pillActions[p.key] ?? []).isEmpty { lines.append("Click for actions") }
+        else if Actions.url(p.open) != nil { lines.append("Click to open") }
         lines.append("Right click for options")
         return lines.joined(separator: "\n")
     }
@@ -219,8 +230,21 @@ extension Controller {
         return true
     }
 
+    func runAction(_ a: PillAction) {
+        if let postURL = Actions.loopbackPostURL(a.post) {
+            var req = URLRequest(url: postURL)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 3
+            URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+            return
+        }
+        _ = openLink(a.open)
+    }
+
     func clicked(_ p: Pill) {
         if p.source == "glowline.layout" { return showSettings(tab: "pills") }
+        let hasExtra = !(pillActions[p.key] ?? []).isEmpty || (pillDetail[p.key]?.isEmpty == false)
+        if hasExtra { return showActionPopover(p) }
         if openLink(p.open) { return }
         if chartOnClick(p) { return showChart(p) }
         switch p.source {
@@ -295,7 +319,13 @@ extension Controller {
             menu.addItem(header)
             menu.addItem(.separator())
             let extra = pillActions[p.key] ?? []
-            for a in extra { add(a.title, to: menu, image: IconPainter.menuSymbol("arrow.up.right.square")) { [weak self] in _ = self?.openLink(a.open) } }
+            for a in extra {
+                let sym = a.title.lowercased().contains("approve") ? "checkmark.circle"
+                    : a.title.lowercased().contains("deny") ? "xmark.circle"
+                    : a.title.lowercased().contains("interrupt") ? "stop.circle"
+                    : "arrow.up.right.square"
+                add(a.title, to: menu, image: IconPainter.menuSymbol(sym)) { [weak self] in self?.runAction(a) }
+            }
             if Actions.url(p.open) != nil { add("Open", to: menu, image: IconPainter.menuSymbol("arrow.up.right.square")) { [weak self] in _ = self?.openLink(p.open) } }
             if !extra.isEmpty || Actions.url(p.open) != nil { menu.addItem(.separator()) }
             if p.source == HealthStatus.source && p.id == WaterAmount.metric {

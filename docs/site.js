@@ -261,11 +261,23 @@
   function updateBuildPill() {
     const textEl = document.getElementById("pill-build-text");
     const pill = pillEls.build;
-    const passing = state.buildStatus === "passing";
-    if (textEl) textEl.textContent = passing ? "BUILD PASSING" : "BUILD RUNNING";
+    const st = state.buildStatus;
+    const passing = st === "passing";
+    const agentNeeds = st === "agent-needs";
+    const agentWorking = st === "agent-working";
+    if (textEl) {
+      textEl.textContent = agentNeeds
+        ? "CLAUDE · NEEDS YOU"
+        : agentWorking
+        ? "CLAUDE · WORKING"
+        : passing
+        ? "BUILD PASSING"
+        : "BUILD RUNNING";
+    }
     if (pill) {
       pill.classList.toggle("kind-emerald", passing);
-      pill.classList.toggle("kind-cyan", !passing);
+      pill.classList.toggle("kind-amber", agentNeeds);
+      pill.classList.toggle("kind-cyan", !passing && !agentNeeds);
     }
   }
 
@@ -1030,7 +1042,59 @@
   }
 
   /* 6. BUILD PIPELINE POPOVER */
+  function approveAgent() {
+    state.buildStatus = "agent-working";
+    updateBuildPill();
+    setEffect("comets");
+    triggerEmeraldBurst();
+    if (state.activePopover === "build") renderBuildPopover();
+    showToast("Approved right from the menu bar — Claude resumed.");
+  }
+
   function renderBuildPopover() {
+    if (state.buildStatus === "agent-needs" || state.buildStatus === "agent-working") {
+      const needs = state.buildStatus === "agent-needs";
+      popoverBody.innerHTML = `
+        <div class="pop-header">
+          <div class="pop-title-group">
+            <span class="pop-title">payments-api</span>
+            <span class="pop-subtitle">&middot; godterm</span>
+          </div>
+          <span class="pop-badge ${needs ? "amber" : "cyan"}">${needs ? "Needs input" : "Working"}</span>
+        </div>
+        <div class="agent-detail-box">${needs ? 'Allow Bash("cargo test --release --all")?' : "Running cargo test --release --all (1,583 tests)…"}</div>
+        <div class="agent-actions">
+          ${needs
+            ? `<button type="button" class="pop-action-btn approve" id="agent-approve-btn">Approve</button>
+               <button type="button" class="pop-action-btn deny" id="agent-deny-btn">Deny</button>`
+            : `<button type="button" class="pop-action-btn" id="agent-interrupt-btn">Interrupt (Esc)</button>`}
+          <button type="button" class="pop-action-btn accent" id="agent-open-btn">Open tab</button>
+        </div>
+      `;
+      document.getElementById("agent-approve-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        approveAgent();
+      });
+      document.getElementById("agent-deny-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.buildStatus = "passing";
+        updateBuildPill();
+        closePopover();
+      });
+      document.getElementById("agent-interrupt-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.buildStatus = "agent-needs";
+        updateBuildPill();
+        renderBuildPopover();
+      });
+      document.getElementById("agent-open-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closePopover();
+        showToast("Focused payments-api in GodTerm.");
+      });
+      return;
+    }
+
     const passing = state.buildStatus === "passing";
     popoverBody.innerHTML = `
       <div class="pop-header">
@@ -1237,6 +1301,36 @@
   });
 
   /* =========================================================
+     3-CLIP DEMO SHOWCASE SWITCHER
+     ========================================================= */
+  const demoVideo = document.getElementById("demo-video");
+  const demoCaption = document.getElementById("demo-caption");
+  const demoTabs = document.querySelectorAll("[data-demo-clip]");
+  if (demoVideo && demoTabs.length) {
+    demoTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        demoTabs.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", String(active));
+        });
+        const src = btn.dataset.demoSrc;
+        const poster = btn.dataset.demoPoster;
+        const cap = btn.dataset.demoCaption;
+        if (poster) demoVideo.poster = poster;
+        if (src) {
+          const sourceEl = demoVideo.querySelector("source");
+          if (sourceEl) sourceEl.src = src;
+          else demoVideo.src = src;
+          demoVideo.load();
+          demoVideo.play().catch(() => {});
+        }
+        if (demoCaption && cap) demoCaption.textContent = cap;
+      });
+    });
+  }
+
+  /* =========================================================
      PUBLIC SCRIPTING API FOR 1:1 DEMO RECORDING
      ========================================================= */
   window.GlowlineSim = {
@@ -1249,6 +1343,12 @@
     logWater,
     toggleVpn,
     triggerEmeraldBurst,
+    approveAgent,
+    setAgentMode(mode) {
+      state.buildStatus = mode;
+      updateBuildPill();
+      if (state.activePopover === "build") renderBuildPopover();
+    },
     setTime(sec) {
       state.manualTimeSec = sec;
       renderAllStrips(sec);
